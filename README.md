@@ -1,15 +1,27 @@
-# brilliance3-universal-i18n-core
+# universal-i18n
 
 Shared i18n platform for React (Vite) and Expo apps: BCP 47 locale handling, an i18next-based translator with a strict missing-text policy, platform adapters, and a CLI that keeps catalogs honest.
 
 > 여러 앱이 함께 쓰는 다국어 플랫폼. 언어 결정(명시적 선택 → 기기 언어 순서 → 영어), 39개 언어 레지스트리, 번역 검사 CLI, React·Expo 어댑터. 앱은 태그로 버전을 고정해 설치한다.
+
+## BADS (Brilliance App Development System)
+
+이 저장소는 BADS의 한 부분입니다. 저장소 이름은 아래로 통일했고(2026-12), 옛 주소는 GitHub가 새 주소로 넘겨 줍니다.
+CLI·플러그인·npm 패키지 이름, import 경로, JSON Schema는 바꾸지 않았습니다.
+
+| 저장소 | 옛 이름 | 제공하는 것 |
+| --- | --- | --- |
+| [brilliance3/design-system](https://github.com/brilliance3/design-system) | `brilliance3/designskill` | 플러그인 `brilliance-design`, CLI `bds` |
+| [brilliance3/universal-i18n](https://github.com/brilliance3/universal-i18n) | `brilliance3/brilliance3-universal-i18n-core` | 패키지 `universal-i18n`, CLI `universal-i18n` |
+| [brilliance3/cost-optimizer](https://github.com/brilliance3/cost-optimizer) | (변경 없음) | 플러그인 `brilliance-cost`, CLI `bco` |
+| [brilliance3/app-auditor](https://github.com/brilliance3/app-auditor) | (변경 없음) | 플러그인 `brilliance-audit`, CLI `baa` |
 
 ## Install (in an app)
 
 Pin a tag — never a branch or a range:
 
 ```bash
-npm install --save-exact "github:brilliance3/brilliance3-universal-i18n-core#v0.1.0" i18next@26.4.2
+npm install --save-exact "github:brilliance3/universal-i18n#v0.1.0" i18next@26.4.2
 ```
 
 | Import | What |

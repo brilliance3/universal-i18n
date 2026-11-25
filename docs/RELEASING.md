@@ -1,6 +1,6 @@
 # 릴리스와 버전
 
-- 버전은 SemVer. 앱은 **태그(`#vX.Y.Z`, 저장소 `brilliance3/brilliance3-universal-i18n-core`) 또는 커밋으로 고정**한다. 브랜치·범위 지정 금지(자동 업데이트 금지).
+- 버전은 SemVer. 앱은 **태그(`#vX.Y.Z`, 저장소 `brilliance3/universal-i18n`, 옛 이름 `brilliance3/brilliance3-universal-i18n-core`) 또는 커밋으로 고정**한다. 브랜치·범위 지정 금지(자동 업데이트 금지).
 - `dist/`는 커밋한다. git 의존성 설치 때 빌드가 일어나지 않게 하려는 것(npm은 build/prepare 스크립트가 있는 git 의존성을 빌드하려 한다 → 빌드 스크립트 이름은 `dist`).
 - 릴리스 순서:
   1. `pnpm typecheck && pnpm test`
