@@ -1,0 +1,50 @@
+import { type InterpolationStyle, type LocaleRegistry, type Registry, type Tree } from '../../core/src/index.js';
+/** `universal-i18n.config.json` at the app root. Paths are relative to that file. */
+export type AppConfig = {
+    /** App registry (languages, status, review status, features). */
+    registry: string;
+    /** Catalog folder: `<dir>/<locale>/<namespace>.json`. */
+    catalogs: string;
+    /** Namespaces that never fall back to another language (payment, legal, sign-in…). */
+    critical?: string[];
+    /** Namespaces only some bundles load (e.g. an operator console); still checked, not in app resources. */
+    separateNamespaces?: string[];
+    interpolation?: InterpolationStyle;
+    /** Keys are sentences (`.`/`:` are part of the key, e.g. Korean sentences used as keys). Default false. */
+    sentenceKeys?: boolean;
+    /** Reject Hangul outside Korean (default true). */
+    scriptGuard?: boolean;
+    /** Generated files (never edit by hand; `check` fails when they are out of date). */
+    generated?: {
+        /** TypeScript key unions per namespace. */
+        keys?: string;
+        /** TypeScript module importing every bundled catalog. */
+        resources?: string;
+        /** `{ locales, rtl }` for native app configuration. */
+        supportedLocales?: string;
+        /** Android 13+ per-app language list (`res/xml/locales_config.xml`). */
+        androidLocaleConfig?: string;
+    };
+    /** Native strings per locale (app name, permission prompts): `<dir>/<locale>.json` with required keys. */
+    nativeStrings?: {
+        dir: string;
+        ios?: string[];
+        android?: string[];
+    };
+};
+export type LoadedApp = {
+    root: string;
+    config: AppConfig;
+    registry: Registry;
+    rawRegistry: LocaleRegistry;
+    catalogDir: string;
+    /** Namespaces of the key source, sorted. */
+    namespaces: string[];
+    appNamespaces: string[];
+    path(rel: string): string;
+    readNs(locale: string, ns: string): Tree | undefined;
+    listNs(locale: string): string[] | null;
+    catalogLocales(): string[];
+};
+export declare const CONFIG_FILE = "universal-i18n.config.json";
+export declare function loadApp(configPath?: string): LoadedApp;

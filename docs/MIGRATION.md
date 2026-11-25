@@ -1,0 +1,36 @@
+# 앱에 적용하기 (마이그레이션 가이드)
+
+앱에 적용할 때 이 순서를 따른다.
+
+## 1. 기준선 먼저
+1. 지금 i18n이 내는 **모든 키 × 모든 언어의 출력**을 파일로 저장한다(골든). 자리표시자는 정해진 값으로 채운다.
+2. 앱의 기존 테스트·빌드가 통과하는지 확인한다.
+
+## 2. 카탈로그와 레지스트리
+1. 번역을 `catalogs/<BCP47>/<namespace>.json`으로 옮긴다. 키·문구는 바꾸지 않는다. 언어 코드만 BCP 47로(`zh`→`zh-Hans`, `zh-TW`→`zh-Hant`).
+2. `registry.json`: 원문 언어 `reviewStatus: source`, 사람이 검토하지 않은 번역은 `draft`, 기계 번역은 `machine`. 완전하지 않은 언어는 `planned`.
+3. `universal-i18n.config.json`을 만들고 `npx universal-i18n generate && npx universal-i18n check`.
+
+| 기존 앱 특성 | 설정 |
+|---|---|
+| 원문이 한국어, 누락 시 한국어로 보였음 | 레지스트리 `"fallbacks": ["ko", "en"]` (원문 언어 → 영어) |
+| 한국어 문장이 키 (`t('다시 하기')`, 점·콜론 포함) | `"sentenceKeys": true`, 번역기 `keySeparator: false, nsSeparator: false` |
+| i18next 기본 `{{x}}` | `"interpolation": "double"` (문구를 고치지 않는다) |
+| 저장값 `'auto'` = 기기 언어 | `normalize: { systemValues: ['auto'] }` |
+| 저장값이 맨 코드(`'ko'`, `'zh-TW'`) | `localStorageStore(key, { format: 'plain' })` (이전 없이 그대로 읽음) |
+| 다른 코드 체계를 쓰는 다른 읽는 쪽이 있음(포털) | `encode`로 쓰는 값만 변환 |
+| 서버/DB에 언어 코드가 저장됨 | 앱 안에서만 BCP 47로 읽고 **저장값은 바꾸지 않는다** |
+
+## 3. 연결
+- React/Vite: `I18nProvider`(`useBrowserLocales`, `localStorageStore`, `applyToDocument`) + 기존 `t()`/`useT()` 인터페이스를 유지하는 얇은 래퍼. 화면 코드는 그대로 둔다.
+- Expo: `useDeviceLocales`, `expoPreferenceStore`, `expoPackFiles`, `subscribeAppForeground`; `app.config.ts`에 `expoLocalesMap`·`iosInfoPlist`; Android는 생성된 `locales_config.xml`.
+- 동적 키(`mission.${id}.title`)는 헬퍼 한 곳에서 만들고, 모든 id에 키가 있는지 테스트한다.
+- 게임 엔진·시뮬레이션은 번역 때문에 고치지 않는다. 엔진이 내는 문구는 표시 계층에서 키로 바꾼다.
+
+## 4. 검증
+- 골든 테스트: 새 구현이 1번의 출력과 **글자 하나까지 같아야** 한다.
+- 언어 결정(명시적 → 기기 순서 → 대체), 저장 형식 호환, 선택 UI(키보드·검색·포커스) 테스트.
+- `npx universal-i18n check`를 CI에. 번들 크기 전후 비교를 보고서에 적는다.
+
+## 5. 언어 추가
+`planned`로 레지스트리에 추가 → 카탈로그를 조금씩 채움(`check`가 진행률 표시) → 완성되면 `active` → `generate` → 네이티브 목록 갱신.

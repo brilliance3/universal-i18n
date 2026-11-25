@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist/types",
+    "rootDir": "packages",
+    "jsx": "react-jsx",
+    "paths": { "@universal-i18n/*": ["./packages/*/src/index.ts"] }
+  },
+  "include": ["packages/*/src"],
+  "exclude": ["packages/*/src/**/*.test.ts", "packages/*/src/**/*.test.tsx", "packages/node/src/cli-bin.ts"]
+}

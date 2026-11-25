@@ -1,0 +1,6 @@
+/** @universal-i18n/node — CLI and Node helpers (catalog checks, code generation, fs pack storage). */
+export * from './config.js';
+export * from './generate.js';
+export * from './check.js';
+export * from './fs-pack-files.js';
+export { main } from './cli.js';

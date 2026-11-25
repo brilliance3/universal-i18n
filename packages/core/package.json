@@ -1,0 +1,12 @@
+{
+  "name": "@universal-i18n/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform-free locale logic: BCP 47, fallback chains, resolution, RTL, registry, validation, SHA-256 language packs.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@noble/hashes": "2.0.1" }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@universal-i18n/expo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Expo / React Native adapters: device languages (expo-localization), file storage for the choice and packs (expo-file-system), foreground refresh, native locale config.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@universal-i18n/core": "workspace:*", "@universal-i18n/react": "workspace:*" },
+  "peerDependencies": { "react": ">=18 <20", "expo-localization": ">=57", "expo-file-system": ">=57", "react-native": "*" },
+  "peerDependenciesMeta": { "expo-file-system": { "optional": true } },
+  "devDependencies": { "react": "19.2.3", "@types/react": "19.2.7", "@testing-library/react": "16.3.0", "jsdom": "26.1.0" }
+}

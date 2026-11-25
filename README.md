@@ -1,0 +1,49 @@
+# brilliance3-universal-i18n-core
+
+Shared i18n platform for React (Vite) and Expo apps: BCP 47 locale handling, an i18next-based translator with a strict missing-text policy, platform adapters, and a CLI that keeps catalogs honest.
+
+> 여러 앱이 함께 쓰는 다국어 플랫폼. 언어 결정(명시적 선택 → 기기 언어 순서 → 영어), 39개 언어 레지스트리, 번역 검사 CLI, React·Expo 어댑터. 앱은 태그로 버전을 고정해 설치한다.
+
+## Install (in an app)
+
+Pin a tag — never a branch or a range:
+
+```bash
+npm install --save-exact "github:brilliance3/brilliance3-universal-i18n-core#v0.1.0" i18next@26.4.2
+```
+
+| Import | What |
+|---|---|
+| `universal-i18n/core` | BCP 47 canonicalization (works on Hermes), fallback chains (optional source language before English), locale resolution (explicit choice → device languages in order → fallback), RTL, stored-preference formats, the 39-language list, app registry and gates, catalog validation, `{x}` / `{{x}}` placeholders, pseudo-localization, Intl formatting, SHA-256 language packs with offline cache and rollback, UI language vs content (AI) language |
+| `universal-i18n/i18next` | Per-app translator: missing non-critical text falls back along the chain and is reported; critical namespaces (payment, legal, sign-in) never fall back; unknown keys render a visible `⟦key⟧` |
+| `universal-i18n/react` | `I18nProvider` / `useI18n`, headless language-picker model, browser storage and device languages, `<html lang dir>` |
+| `universal-i18n/expo` | Device languages via `expo-localization` (re-read on foreground), choice and pack files via `expo-file-system`, Expo `locales` map and iOS language list |
+| `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`) |
+
+## App layout
+
+```
+universal-i18n.config.json            registry and catalog paths, critical namespaces, interpolation, generated files
+<locales>/registry.json               the app's languages: active/planned/disabled, bundled/remote, reviewStatus, features
+<locales>/catalogs/<lang>/<ns>.json   the app's text (owned by the app)
+generated: keys, resources, supported-locales.json — never edited by hand (check fails)
+```
+
+Rules
+- The 39-language list holds **facts only** (tag, own name, direction). Whether an app *supports* a language is its registry's `active` status, and `check` fails if a shipped language misses any key. Languages in progress stay `planned` (partial catalogs allowed, coverage reported) and are never offered.
+- Payment and legal text: never on machine translation; with `--release`, only `source` or `reviewed` text.
+- Missing text is never silent: CI fails for shipped languages; at runtime it is reported and falls back or shows `⟦key⟧`.
+- Translation-provider keys never reach an app: the pack pipeline runs on a server or in a CLI.
+
+## Develop
+
+```bash
+pnpm install
+pnpm typecheck && pnpm test
+pnpm dist && pnpm check:dist     # dist/ is committed (git-tag installs need no build step)
+pnpm check:consumer              # install the packed package with npm and typecheck a strict app
+```
+
+Docs: [Migration guide](docs/MIGRATION.md) · [Releasing](docs/RELEASING.md)
+
+License: none granted yet (all rights reserved) until a license file is added.

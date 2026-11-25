@@ -1,0 +1,75 @@
+{
+  "name": "universal-i18n",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm test",
+    "check:dist": "node scripts/check-dist.mjs",
+    "dist": "tsup && tsc -p tsconfig.dts.json && node scripts/fix-dts.mjs",
+    "check:consumer": "node scripts/check-consumer.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "typescript": "6.0.3",
+    "vitest": "5.0.4",
+    "i18next": "26.4.2",
+    "tsup": "8.5.1"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Universal i18n platform: BCP 47 locale logic, i18next translator, React/Expo/Node adapters.",
+  "private": true,
+  "files": [
+    "dist",
+    "README.md",
+    "docs"
+  ],
+  "exports": {
+    "./core": {
+      "types": "./dist/types/core/src/index.d.ts",
+      "import": "./dist/core.js"
+    },
+    "./i18next": {
+      "types": "./dist/types/i18next/src/index.d.ts",
+      "import": "./dist/i18next.js"
+    },
+    "./react": {
+      "types": "./dist/types/react/src/index.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./expo": {
+      "types": "./dist/types/expo/src/index.d.ts",
+      "import": "./dist/expo.js"
+    },
+    "./node": {
+      "types": "./dist/types/node/src/index.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "bin": {
+    "universal-i18n": "./dist/cli.js"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.0.1"
+  },
+  "peerDependencies": {
+    "i18next": ">=25 <28",
+    "react": ">=18 <20"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "i18next": {
+      "optional": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/brilliance3/brilliance3-universal-i18n-core.git"
+  }
+}

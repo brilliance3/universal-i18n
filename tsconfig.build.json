@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "ignoreDeprecations": "6.0", "jsx": "react-jsx", "noEmit": false },
+  "include": ["packages/*/src"],
+  "exclude": ["packages/*/src/**/*.test.ts", "packages/*/src/**/*.test.tsx"]
+}
