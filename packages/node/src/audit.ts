@@ -4,7 +4,9 @@
  * user-visible attributes, dynamic `t(var)` keys flagged for a manual check, unused keys, logical
  * CSS for RTL) and fitted to this package's config, registry and placeholder rules.
  *
- * - `hardcoded`: JSX text and `placeholder`/`title`/`alt`/`aria-*`/`label` values in .tsx/.jsx, and
+ * - `hardcoded`: JSX text and `placeholder`/`title`/`alt`/`label` and text-carrying `aria-*` values
+ *   (`aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription`, `aria-valuetext`;
+ *   token attributes such as `aria-live="polite"` are settings, not text) in .tsx/.jsx, and
  *   string literals in any scanned file written in the key-source script (Hangul for `ko`, kana for
  *   `ja`, …). Blocks `audit --strict`.
  * - `dynamic-key`: a translate call whose key is not a literal; the check cannot see those keys.
@@ -14,11 +16,14 @@
  *
  * Silence one line with `i18n-ignore` on it, or `i18n-ignore-next-line` on the line above.
  * Test files, generated files, the catalog folder and `audit.ignore` paths are skipped.
+ *
+ * `auditSources` needs no config, so an app can be checked before it has any i18n files: then there
+ * are no catalog keys (no `unused-key`) and no registry (no `rtl-css`).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { flattenTree, PLURAL_SUFFIX } from '@universal-i18n/core';
-import type { LoadedApp } from './config';
+import type { AppConfig, LoadedApp } from './config';
 
 export type AuditKind = 'hardcoded' | 'dynamic-key' | 'unused-key' | 'rtl-css';
 export type AuditFinding = { kind: AuditKind; file: string; line: number; text: string; suggest?: string };
@@ -101,6 +106,21 @@ function walk(dir: string, exts: string[], out: string[] = []): string[] {
   return out;
 }
 
+/** What an audit needs. `auditApp` fills it from a loaded app; without a config, give only `root`. */
+export type AuditInput = {
+  root: string;
+  /** Folders, extensions, ignored paths, translate functions. */
+  audit?: AppConfig['audit'];
+  /** Paths skipped besides `audit.ignore` (catalog folder, generated files). */
+  skip?: string[];
+  /** Language the app is written in; picks the script for string literals. Default `ko`. */
+  keySource?: string;
+  /** A right-to-left language is registered: report physical CSS directions. */
+  rtl?: boolean;
+  /** Source catalog keys, for `unused-key`. */
+  keys?: Array<{ ns: string; key: string }>;
+};
+
 /** Every key of the key source as `ns:key`, plural groups once. */
 function sourceKeys(app: LoadedApp): Array<{ ns: string; key: string }> {
   const out: Array<{ ns: string; key: string }> = [];
@@ -115,19 +135,33 @@ const hasWord = (s: string) => /\p{L}{2,}/u.test(s);
 
 export function auditApp(app: LoadedApp): AuditResult {
   const { config, registry, root } = app;
-  const dirs = config.audit?.dirs ?? ['src'];
-  const exts = config.audit?.extensions ?? DEFAULT_EXTENSIONS;
   const generated = Object.values(config.generated ?? {}).filter((p): p is string => typeof p === 'string');
-  const skip = [config.catalogs, ...(config.audit?.ignore ?? []), ...generated].map((p) => p.replace(/^\.\//, '').split(/[\\/]/).join(sep));
+  return auditSources({
+    root,
+    audit: config.audit,
+    skip: [config.catalogs, ...generated],
+    keySource: app.rawRegistry.keySource,
+    rtl: registry.locales.some((l) => l.direction === 'rtl'),
+    keys: sourceKeys(app),
+  });
+}
+
+/** Text-carrying ARIA attributes; the others hold tokens (`polite`, `true`) or element ids. */
+const TEXT_ATTRS = 'placeholder|title|alt|label|aria-(?:label|description|placeholder|roledescription|valuetext)';
+
+export function auditSources(input: AuditInput): AuditResult {
+  const { root, audit, rtl = false, keys = [] } = input;
+  const dirs = audit?.dirs ?? ['src'];
+  const exts = audit?.extensions ?? DEFAULT_EXTENSIONS;
+  const skip = [...(input.skip ?? []), ...(audit?.ignore ?? [])].map((p) => p.replace(/^\.\//, '').split(/[\\/]/).join(sep));
   const files = dirs
     .flatMap((d) => walk(join(root, d), exts))
     .map((abs) => ({ abs, rel: relative(root, abs) }))
     .filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep)))
     .sort((a, b) => a.rel.localeCompare(b.rel));
 
-  const script = SOURCE_SCRIPTS[app.rawRegistry.keySource.split('-')[0]!];
-  const rtl = registry.locales.some((l) => l.direction === 'rtl');
-  const fns = (config.audit?.functions ?? ['t']).map((f) => f.replace(/[.$]/g, '\\$&')).join('|');
+  const script = SOURCE_SCRIPTS[(input.keySource ?? 'ko').split('-')[0]!];
+  const fns = (audit?.functions ?? ['t']).map((f) => f.replace(/[.$]/g, '\\$&')).join('|');
   const callRe = new RegExp(`(?:^|[^\\w.$])(${fns})\\(\\s*`, 'g');
 
   const findings: AuditFinding[] = [];
@@ -157,7 +191,7 @@ export function auditApp(app: LoadedApp): AuditResult {
         if (!hasWord(text) || /[=;&|]|^[,)]/.test(text)) continue;
         add('hardcoded', m.index! + 1 + raw.indexOf(text), text, suggestKey(rel, text));
       }
-      for (const m of code.matchAll(/\b(placeholder|title|alt|label|aria-[a-z]+)\s*=\s*(["'])((?:(?!\2)[^\n])*)\2/g)) {
+      for (const m of code.matchAll(new RegExp(`(?<![\\w-])(${TEXT_ATTRS})\\s*=\\s*(["'])((?:(?!\\2)[^\\n])*)\\2`, 'g'))) {
         if (hasWord(m[3]!)) add('hardcoded', m.index!, m[3]!, suggestKey(rel, m[3]!));
       }
     }
@@ -204,7 +238,7 @@ export function auditApp(app: LoadedApp): AuditResult {
 
   const corpus = texts.join('\n');
   const quoted = (k: string) => ["'", '"', '`'].some((q) => corpus.includes(`${q}${k}${q}`));
-  for (const { ns, key } of sourceKeys(app)) {
+  for (const { ns, key } of keys) {
     const maybe = dynamicPrefixes.some((p) => p && (key.startsWith(p) || `${ns}:${key}`.startsWith(p)));
     if (!quoted(key) && !quoted(`${ns}:${key}`) && !maybe) findings.push({ kind: 'unused-key', file: '', line: 0, text: `${ns}:${key}` });
   }

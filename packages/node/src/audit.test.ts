@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadApp } from './config';
-import { auditApp, formatAudit } from './audit';
+import { auditApp, auditSources, formatAudit } from './audit';
 
 const feat = { ui: true, payment: false, legal: false };
 
@@ -45,7 +45,7 @@ export function Header({ section }: { section: string }) {
     <header className="header">
       <h1>{t('header.title')}</h1>
       <p>Welcome back</p>
-      <input placeholder="Search..." aria-label={t('menu.home')} />
+      <input placeholder="Search..." aria-label={t('menu.home')} aria-live="polite" aria-describedby="search-hint" />
       <button title="Close menu">x</button>
       <span>{t(\`menu.\${section}\`)}</span>
       <span>{t(section)}</span>
@@ -138,5 +138,52 @@ describe('universal-i18n audit', () => {
     expect(text).toMatch(/Hard-coded text \(5\)/);
     expect(text).toContain('src/components/Header.tsx:9  "Welcome back"  → header.welcomeBack');
     expect(text).toMatch(/Dynamic keys \(2\)/);
+  });
+});
+
+describe('universal-i18n audit: ARIA settings and apps without a config', () => {
+  function bareApp() {
+    const root = mkdtempSync(join(tmpdir(), 'ui18n-bare-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(
+      join(root, 'src/App.tsx'),
+      `export const App = () => (
+  <section aria-live="polite" aria-hidden="false" aria-roledescription="슬라이드" aria-valuetext="Step two">
+    <p>오늘의 미션</p>
+  </section>
+);
+`,
+    );
+    return root;
+  }
+
+  it('reports text-carrying aria-* attributes, never token settings like aria-live="polite"', () => {
+    const r = auditSources({ root: bareApp() });
+    expect(r.findings.map((f) => [f.kind, at(f), f.text])).toEqual([
+      ['hardcoded', 'src/App.tsx:2', '슬라이드'],
+      ['hardcoded', 'src/App.tsx:2', 'Step two'],
+      ['hardcoded', 'src/App.tsx:3', '오늘의 미션'],
+    ]);
+  });
+
+  it('CLI audit works without a config and writes nothing', async () => {
+    const { main } = await import('./cli');
+    const root = bareApp();
+    const out: string[] = [];
+    const quiet = { log: console.log, error: console.error };
+    console.log = (s: string) => out.push(s);
+    console.error = (s: string) => out.push(s);
+    try {
+      expect(main(['audit'], root)).toBe(0);
+      expect(out.join('\n')).toMatch(/note: no universal-i18n\.config\.json: scanned src as a ko app/);
+      expect(out.join('\n')).toMatch(/Hard-coded text \(3\)/);
+      expect(main(['audit', '--strict'], root)).toBe(1);
+      expect(main(['audit', '--source', 'xx'], root)).toBe(2);
+      expect(main(['audit', '--config', 'missing.json'], root)).toBe(2);
+      expect(readdirSync(root).sort()).toEqual(['src']);
+    } finally {
+      console.log = quiet.log;
+      console.error = quiet.error;
+    }
   });
 });

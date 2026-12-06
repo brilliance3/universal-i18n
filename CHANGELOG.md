@@ -2,6 +2,13 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## Unreleased
+
+Fixed:
+
+- `audit` runs without `universal-i18n.config.json` instead of stopping with a config error: it scans `src` (or each `--dir`) as a `--source ko` app and writes nothing. Unused keys and RTL CSS still need the config.
+- `audit` no longer reports ARIA settings such as `aria-live="polite"`, `aria-hidden` or `aria-describedby` ids as text. Only `aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription` and `aria-valuetext` are checked.
+
 ## 0.2.0
 
 Added, nothing breaking (no API, behaviour, stored-format or missing-key policy changes):
