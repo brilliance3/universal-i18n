@@ -2,6 +2,7 @@
 import {
   CONFIG_FILE,
   auditApp,
+  auditSources,
   catalogImportPath,
   formatAudit,
   generatedFiles,
@@ -16,7 +17,7 @@ import {
   stripComments,
   supportedLocales,
   validateOptions
-} from "./chunk-YNKDO5YM.js";
+} from "./chunk-W7RVTAQD.js";
 import "./chunk-XSPXN2O3.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -42,6 +43,7 @@ function fsPackFiles(dir) {
 export {
   CONFIG_FILE,
   auditApp,
+  auditSources,
   catalogImportPath,
   formatAudit,
   fsPackFiles,

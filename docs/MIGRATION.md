@@ -10,7 +10,7 @@
 1. 번역을 `catalogs/<BCP47>/<namespace>.json`으로 옮긴다. 키·문구는 바꾸지 않는다. 언어 코드만 BCP 47로(`zh`→`zh-Hans`, `zh-TW`→`zh-Hant`).
 2. `registry.json`: 원문 언어 `reviewStatus: source`, 사람이 검토하지 않은 번역은 `draft`, 기계 번역은 `machine`. 완전하지 않은 언어는 `planned`.
 3. `universal-i18n.config.json`을 만들고 `npx universal-i18n generate && npx universal-i18n check`. i18n이 전혀 없는 앱은 `npx universal-i18n init`으로 시작한다(기존 파일은 덮어쓰지 않는다).
-4. `npx universal-i18n audit`으로 아직 코드에 박혀 있는 문구(제안 키 포함), 동적 키, 쓰이지 않는 키, RTL에서 깨지는 CSS를 확인한다. 보고만 하고 아무것도 바꾸지 않는다. 옮긴 뒤 CI에는 `audit --strict`를 넣는다.
+4. `npx universal-i18n audit`으로 아직 코드에 박혀 있는 문구(제안 키 포함), 동적 키, 쓰이지 않는 키, RTL에서 깨지는 CSS를 확인한다. 보고만 하고 아무것도 바꾸지 않는다. 설정 파일이 없어도 돌아가므로(`--source ko`, `--dir src`) `init` 전에 앱을 건드리지 않고 먼저 규모를 볼 수 있다. 옮긴 뒤 CI에는 `audit --strict`를 넣는다.
 
 | 기존 앱 특성 | 설정 |
 |---|---|

@@ -284,14 +284,25 @@ function sourceKeys(app) {
 var hasWord = (s) => /\p{L}{2,}/u.test(s);
 function auditApp(app) {
   const { config, registry, root } = app;
-  const dirs = config.audit?.dirs ?? ["src"];
-  const exts = config.audit?.extensions ?? DEFAULT_EXTENSIONS;
   const generated = Object.values(config.generated ?? {}).filter((p) => typeof p === "string");
-  const skip = [config.catalogs, ...config.audit?.ignore ?? [], ...generated].map((p) => p.replace(/^\.\//, "").split(/[\\/]/).join(sep));
+  return auditSources({
+    root,
+    audit: config.audit,
+    skip: [config.catalogs, ...generated],
+    keySource: app.rawRegistry.keySource,
+    rtl: registry.locales.some((l) => l.direction === "rtl"),
+    keys: sourceKeys(app)
+  });
+}
+var TEXT_ATTRS = "placeholder|title|alt|label|aria-(?:label|description|placeholder|roledescription|valuetext)";
+function auditSources(input) {
+  const { root, audit, rtl = false, keys = [] } = input;
+  const dirs = audit?.dirs ?? ["src"];
+  const exts = audit?.extensions ?? DEFAULT_EXTENSIONS;
+  const skip = [...input.skip ?? [], ...audit?.ignore ?? []].map((p) => p.replace(/^\.\//, "").split(/[\\/]/).join(sep));
   const files = dirs.flatMap((d) => walk(join3(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
-  const script = SOURCE_SCRIPTS[app.rawRegistry.keySource.split("-")[0]];
-  const rtl = registry.locales.some((l) => l.direction === "rtl");
-  const fns = (config.audit?.functions ?? ["t"]).map((f) => f.replace(/[.$]/g, "\\$&")).join("|");
+  const script = SOURCE_SCRIPTS[(input.keySource ?? "ko").split("-")[0]];
+  const fns = (audit?.functions ?? ["t"]).map((f) => f.replace(/[.$]/g, "\\$&")).join("|");
   const callRe = new RegExp(`(?:^|[^\\w.$])(${fns})\\(\\s*`, "g");
   const findings = [];
   const seen = /* @__PURE__ */ new Set();
@@ -318,7 +329,7 @@ function auditApp(app) {
         if (!hasWord(text) || /[=;&|]|^[,)]/.test(text)) continue;
         add("hardcoded", m.index + 1 + raw.indexOf(text), text, suggestKey(rel, text));
       }
-      for (const m of code.matchAll(/\b(placeholder|title|alt|label|aria-[a-z]+)\s*=\s*(["'])((?:(?!\2)[^\n])*)\2/g)) {
+      for (const m of code.matchAll(new RegExp(`(?<![\\w-])(${TEXT_ATTRS})\\s*=\\s*(["'])((?:(?!\\2)[^\\n])*)\\2`, "g"))) {
         if (hasWord(m[3])) add("hardcoded", m.index, m[3], suggestKey(rel, m[3]));
       }
     }
@@ -362,7 +373,7 @@ function auditApp(app) {
   }
   const corpus = texts.join("\n");
   const quoted = (k) => ["'", '"', "`"].some((q) => corpus.includes(`${q}${k}${q}`));
-  for (const { ns, key } of sourceKeys(app)) {
+  for (const { ns, key } of keys) {
     const maybe = dynamicPrefixes.some((p) => p && (key.startsWith(p) || `${ns}:${key}`.startsWith(p)));
     if (!quoted(key) && !quoted(`${ns}:${key}`) && !maybe) findings.push({ kind: "unused-key", file: "", line: 0, text: `${ns}:${key}` });
   }
@@ -450,9 +461,9 @@ function initApp(root, opts = {}) {
 }
 
 // packages/node/src/cli.ts
-import { mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
 import { dirname as dirname4, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+var USAGE = "usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] [--source ko] [--dir src] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   const opt = (name) => {
@@ -475,6 +486,17 @@ function main(argv, cwd = process.cwd()) {
     return 0;
   }
   const configPath = opt("config") ?? CONFIG_FILE;
+  if (cmd === "audit" && !opt("config") && !existsSync5(resolve2(cwd, configPath))) {
+    const source = opt("source") ?? "ko";
+    if (!languageFacts(source)) {
+      console.error(`universal-i18n audit: --source ${source} is not in the 39-language list`);
+      return 2;
+    }
+    const dirs = rest.flatMap((a, i) => a === "--dir" && rest[i + 1] ? [rest[i + 1]] : []);
+    const r = auditSources({ root: cwd, keySource: source, audit: dirs.length ? { dirs } : void 0 });
+    const note = `no ${CONFIG_FILE}: scanned ${dirs.length ? dirs.join(", ") : "src"} as a ${source} app; unused keys and right-to-left CSS need the config (npx universal-i18n init)`;
+    return printAudit(r, rest, note);
+  }
   let app;
   try {
     app = loadApp(resolve2(cwd, configPath));
@@ -483,16 +505,7 @@ function main(argv, cwd = process.cwd()) {
     console.error(USAGE);
     return 2;
   }
-  if (cmd === "audit") {
-    const r = auditApp(app);
-    console.log(rest.includes("--json") ? JSON.stringify(r, null, 2) : formatAudit(r));
-    if (rest.includes("--strict") && r.blocking) {
-      console.error(`
-i18n audit failed (strict): ${r.blocking} hard-coded text(s)`);
-      return 1;
-    }
-    return 0;
-  }
+  if (cmd === "audit") return printAudit(auditApp(app), rest);
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
@@ -518,6 +531,17 @@ i18n check failed${release ? " (release)" : ""}: ${errors.length} problem(s)`);
   console.error(USAGE);
   return 2;
 }
+function printAudit(r, rest, note) {
+  if (rest.includes("--json")) console.log(JSON.stringify(note ? { ...r, note } : r, null, 2));
+  else console.log(`${note ? `note: ${note}
+` : ""}${formatAudit(r)}`);
+  if (rest.includes("--strict") && r.blocking) {
+    console.error(`
+i18n audit failed (strict): ${r.blocking} hard-coded text(s)`);
+    return 1;
+  }
+  return 0;
+}
 
 export {
   CONFIG_FILE,
@@ -533,6 +557,7 @@ export {
   runCheck,
   stripComments,
   auditApp,
+  auditSources,
   formatAudit,
   initApp,
   main

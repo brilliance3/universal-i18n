@@ -2,17 +2,19 @@
  * universal-i18n check [--release] [--config <file>]   CI gate (exit 1 on any problem)
  * universal-i18n generate [--config <file>]            writes key types, resources, native locale lists
  * universal-i18n audit [--strict] [--json]              hard-coded text, dynamic and unused keys, physical CSS (report only)
+ *   without a config: audit [--source ko] [--dir src]... scans source files only, writes nothing
  * universal-i18n init [--source ko] [--all] [--interpolation single|double]   first files for an app without i18n
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { CONFIG_FILE, loadApp } from './config';
 import { generatedFiles, runCheck } from './check';
-import { auditApp, formatAudit } from './audit';
+import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
+import { languageFacts } from '@universal-i18n/core';
 import { initApp } from './init';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] [--source ko] [--dir src] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -36,6 +38,18 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     return 0;
   }
   const configPath = opt('config') ?? CONFIG_FILE;
+  if (cmd === 'audit' && !opt('config') && !existsSync(resolve(cwd, configPath))) {
+    // An app that has no i18n files yet: scan its sources without creating anything.
+    const source = opt('source') ?? 'ko';
+    if (!languageFacts(source)) {
+      console.error(`universal-i18n audit: --source ${source} is not in the 39-language list`);
+      return 2;
+    }
+    const dirs = rest.flatMap((a, i) => (a === '--dir' && rest[i + 1] ? [rest[i + 1]!] : []));
+    const r = auditSources({ root: cwd, keySource: source, audit: dirs.length ? { dirs } : undefined });
+    const note = `no ${CONFIG_FILE}: scanned ${dirs.length ? dirs.join(', ') : 'src'} as a ${source} app; unused keys and right-to-left CSS need the config (npx universal-i18n init)`;
+    return printAudit(r, rest, note);
+  }
   let app;
   try {
     app = loadApp(resolve(cwd, configPath));
@@ -44,15 +58,7 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     console.error(USAGE);
     return 2;
   }
-  if (cmd === 'audit') {
-    const r = auditApp(app);
-    console.log(rest.includes('--json') ? JSON.stringify(r, null, 2) : formatAudit(r));
-    if (rest.includes('--strict') && r.blocking) {
-      console.error(`\ni18n audit failed (strict): ${r.blocking} hard-coded text(s)`);
-      return 1;
-    }
-    return 0;
-  }
+  if (cmd === 'audit') return printAudit(auditApp(app), rest);
   if (cmd === 'generate') {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
@@ -76,4 +82,14 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
   }
   console.error(USAGE);
   return 2;
+}
+
+function printAudit(r: AuditResult, rest: string[], note?: string): number {
+  if (rest.includes('--json')) console.log(JSON.stringify(note ? { ...r, note } : r, null, 2));
+  else console.log(`${note ? `note: ${note}\n` : ''}${formatAudit(r)}`);
+  if (rest.includes('--strict') && r.blocking) {
+    console.error(`\ni18n audit failed (strict): ${r.blocking} hard-coded text(s)`);
+    return 1;
+  }
+  return 0;
 }

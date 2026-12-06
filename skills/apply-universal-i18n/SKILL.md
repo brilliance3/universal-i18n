@@ -26,7 +26,7 @@ Read first in the package: `README.md` and `docs/MIGRATION.md` (settings for eac
 ## Workflow
 
 1. **Baseline.** Run the app's gates and save the golden output (every key × every language, placeholders filled with fixed values) before changing anything.
-2. **Inventory.** App without i18n: `npx universal-i18n init [--source ko] [--all]`. Then `npx universal-i18n audit` and `npx universal-i18n check`. Keep the audit output; it is the work list.
+2. **Inventory.** `npx universal-i18n audit [--source ko] [--dir src]` works before any i18n files exist and writes nothing; use it to size the work. App without i18n: `npx universal-i18n init [--source ko] [--all]`. Then `npx universal-i18n audit` and `npx universal-i18n check`. Keep the audit output; it is the work list.
 3. **Pin the package** at a tag: `npm install --save-exact "github:brilliance3/universal-i18n#vX.Y.Z" i18next@26.4.2`. Never a branch, `latest` or a range. The repository is private: say which build servers need a GitHub token.
 4. **Registry.** Existing languages keep their text. A language with every key is `active` with its honest `reviewStatus` (`draft` or `machine` unless there is evidence a person reviewed it). A language with gaps is `planned`; keep its file. Use BCP 47 tags in catalogs (`zh` → `zh-Hans`) and read the old stored codes through the store options instead of rewriting stored data.
 5. **Wire, keeping call sites.** Keep the app's `t()`/`useT()` signature as a thin wrapper over `createI18n` + `I18nProvider`. Web: `useBrowserLocales`, `localStorageStore(key, { format: 'plain' })` for bare-code keys, `applyToDocument`. Expo: `useDeviceLocales`, `expoPreferenceStore`, `subscribeAppForeground`, `expoLocalesMap`/`iosInfoPlist` in `app.config.ts`.

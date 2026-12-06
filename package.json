@@ -20,7 +20,7 @@
     "tsup": "8.5.1"
   },
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Universal i18n platform: BCP 47 locale logic, i18next translator, React/Expo/Node adapters.",
   "private": true,
   "files": [

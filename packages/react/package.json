@@ -1,6 +1,6 @@
 {
   "name": "@universal-i18n/react",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "React provider and hook, headless language-picker model, browser storage and device-language adapters.",
   "type": "module",
