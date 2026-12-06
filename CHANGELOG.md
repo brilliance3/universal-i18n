@@ -2,7 +2,7 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
-## Unreleased
+## 0.2.1
 
 Fixed:
 

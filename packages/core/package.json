@@ -1,6 +1,6 @@
 {
   "name": "@universal-i18n/core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Platform-free locale logic: BCP 47, fallback chains, resolution, RTL, registry, validation, SHA-256 language packs.",
   "type": "module",
