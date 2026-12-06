@@ -32,6 +32,8 @@ npm install --save-exact "github:brilliance3/universal-i18n#v0.1.0" i18next@26.4
 | `universal-i18n/expo` | Device languages via `expo-localization` (re-read on foreground), choice and pack files via `expo-file-system`, Expo `locales` map and iOS language list |
 | `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`) |
 
+Apps already pinned to the old address (`github:brilliance3/brilliance3-universal-i18n-core#v0.1.0`) keep working: GitHub redirects the old repository name and the tag is the same commit. Switch to the new address when you next bump the pin.
+
 ## App layout
 
 ```
