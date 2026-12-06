@@ -3,4 +3,6 @@ export * from './config.js';
 export * from './generate.js';
 export * from './check.js';
 export * from './fs-pack-files.js';
+export * from './audit.js';
+export * from './init.js';
 export { main } from './cli.js';
