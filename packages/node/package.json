@@ -1,6 +1,6 @@
 {
   "name": "@universal-i18n/node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "CLI (check, generate) and Node helpers for apps using the universal i18n platform.",
   "type": "module",
