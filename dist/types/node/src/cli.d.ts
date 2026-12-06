@@ -1,1 +1,1 @@
-export declare function main(argv: string[]): number;
+export declare function main(argv: string[], cwd?: string): number;

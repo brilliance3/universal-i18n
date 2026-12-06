@@ -28,6 +28,8 @@ export type AppConfig = {
     /** Android 13+ per-app language list (`res/xml/locales_config.xml`). */
     androidLocaleConfig?: string;
   };
+  /** `audit`: folders to scan (default `src`), file extensions, paths to skip, translate function names (default `t`). */
+  audit?: { dirs?: string[]; extensions?: string[]; ignore?: string[]; functions?: string[] };
   /** Native strings per locale (app name, permission prompts): `<dir>/<locale>.json` with required keys. */
   nativeStrings?: { dir: string; ios?: string[]; android?: string[] };
 };

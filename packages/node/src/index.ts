@@ -3,4 +3,6 @@ export * from './config';
 export * from './generate';
 export * from './check';
 export * from './fs-pack-files';
+export * from './audit';
+export * from './init';
 export { main } from './cli';

@@ -30,9 +30,20 @@ npm install --save-exact "github:brilliance3/universal-i18n#v0.1.0" i18next@26.4
 | `universal-i18n/i18next` | Per-app translator: missing non-critical text falls back along the chain and is reported; critical namespaces (payment, legal, sign-in) never fall back; unknown keys render a visible `⟦key⟧` |
 | `universal-i18n/react` | `I18nProvider` / `useI18n`, headless language-picker model, browser storage and device languages, `<html lang dir>` |
 | `universal-i18n/expo` | Device languages via `expo-localization` (re-read on foreground), choice and pack files via `expo-file-system`, Expo `locales` map and iOS language list |
-| `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`) |
+| `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
 
 Apps already pinned to the old address (`github:brilliance3/brilliance3-universal-i18n-core#v0.1.0`) keep working: GitHub redirects the old repository name and the tag is the same commit. Switch to the new address when you next bump the pin.
+
+## CLI: audit and init
+
+- `npx universal-i18n init [--source ko] [--all] [--interpolation single|double]` — for an app with no i18n yet: writes `universal-i18n.config.json`, `locales/registry.json` (source language + English active, English as `machine` until reviewed; `--all` registers the other 37 languages as `planned`), empty catalogs and the generated files, so `check` passes at once. It never overwrites a file.
+- `npx universal-i18n audit [--strict] [--json]` — report only, changes nothing: hard-coded text (JSX text, `placeholder`/`title`/`alt`/`aria-*`/`label`, string literals in the source script such as Hangul) with a suggested key, dynamic keys `t(var)` to check by hand, source keys no code mentions, and physical CSS directions (`margin-left`, `textAlign: 'right'`, Tailwind `ml-2`) when a right-to-left language is registered. `--strict` fails on hard-coded text. Silence a line with `i18n-ignore` (or `i18n-ignore-next-line` above it). Config: `"audit": { "dirs", "extensions", "ignore", "functions" }`; test files, generated files and the catalog folder are skipped.
+
+The patterns follow public Claude i18n skills (hard-coded string search, dynamic-key review, logical CSS for RTL), fitted to this package's registry and checks.
+
+## Claude skill
+
+[`skills/apply-universal-i18n`](skills/apply-universal-i18n/SKILL.md) tells Claude how to move an app onto this package: scope to read from the code, the steps (baseline, `init`/`audit`/`check`, pin, registry, wiring, moving hard-coded text, picker labels, critical-text gate, validation), guardrails and a fixed report format. Copy the folder into the app's `.claude/skills/` (or `~/.claude/skills/`).
 
 ## App layout
 
