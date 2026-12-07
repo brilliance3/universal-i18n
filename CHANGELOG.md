@@ -2,6 +2,12 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## 0.2.3
+
+Fixed:
+
+- `audit` no longer reports the key of a translate call as hard-coded text in apps whose keys are sentences (`t('설정')`, `tk("구슬 {n}개")`). On marblemaze this was 975 of 1002 findings. A template key with `${…}` is still reported.
+
 ## 0.2.2
 
 Added:

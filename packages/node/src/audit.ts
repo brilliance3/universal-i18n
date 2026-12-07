@@ -195,8 +195,17 @@ export function auditSources(input: AuditInput): AuditResult {
         if (hasWord(m[3]!)) add('hardcoded', m.index!, m[3]!, suggestKey(rel, m[3]!));
       }
     }
+    // Start of every literal that is a translate call's key: `t('홈')` in an app whose keys are sentences.
+    const keyLiterals = new Set<number>();
+    if (!isCss) {
+      for (const m of code.matchAll(callRe)) {
+        const at = m.index! + m[0].length;
+        if (code[at] === "'" || code[at] === '"' || code[at] === '`') keyLiterals.add(at);
+      }
+    }
     if (script && !isCss) {
       for (const m of code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+        if (keyLiterals.has(m.index!) && !(m[1] === '`' && m[2]!.includes('${'))) continue;
         if (script.test(m[2]!)) add('hardcoded', m.index!, m[2]!);
       }
     }
