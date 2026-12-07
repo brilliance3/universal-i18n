@@ -1,6 +1,6 @@
 {
   "name": "@universal-i18n/i18next",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Translator on i18next with the platform's missing-text policy (fallback chain, critical namespaces, visible markers).",
   "type": "module",

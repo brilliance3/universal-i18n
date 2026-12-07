@@ -21,7 +21,7 @@ CLI·플러그인·npm 패키지 이름, import 경로, JSON Schema는 바꾸지
 Pin a tag — never a branch or a range:
 
 ```bash
-npm install --save-exact "github:brilliance3/universal-i18n#v0.2.1" i18next@26.4.2
+npm install --save-exact "github:brilliance3/universal-i18n#v0.2.2" i18next@26.4.2
 ```
 
 | Import | What |
@@ -50,7 +50,7 @@ The patterns follow public Claude i18n skills (hard-coded string search, dynamic
 ```
 universal-i18n.config.json            registry and catalog paths, critical namespaces, interpolation, generated files
 <locales>/registry.json               the app's languages: active/planned/disabled, bundled/remote, reviewStatus, features
-<locales>/catalogs/<lang>/<ns>.json   the app's text (owned by the app)
+<locales>/catalogs/<lang>/<ns>.json   the app's text (owned by the app); "catalogLayout": "flat" reads <dir>/<ns>.<lang>.json instead
 generated: keys, resources, supported-locales.json — never edited by hand (check fails)
 ```
 

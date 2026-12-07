@@ -3,8 +3,14 @@ import { type InterpolationStyle, type LocaleRegistry, type Registry, type Tree 
 export type AppConfig = {
     /** App registry (languages, status, review status, features). */
     registry: string;
-    /** Catalog folder: `<dir>/<locale>/<namespace>.json`. */
+    /** Catalog folder: `<dir>/<locale>/<namespace>.json` (or `<dir>/<namespace>.<locale>.json`, see `catalogLayout`). */
     catalogs: string;
+    /**
+     * `folders` (default): one folder per language, `<dir>/<locale>/<namespace>.json`.
+     * `flat`: every file in one folder, `<dir>/<namespace>.<locale>.json` (for apps that already keep
+     * their dictionaries that way). Namespaces may not contain a dot.
+     */
+    catalogLayout?: CatalogLayout;
     /** Namespaces that never fall back to another language (payment, legal, sign-in…). */
     critical?: string[];
     /** Namespaces only some bundles load (e.g. an operator console); still checked, not in app resources. */
@@ -39,12 +45,15 @@ export type AppConfig = {
         android?: string[];
     };
 };
+export type CatalogLayout = 'folders' | 'flat';
 export type LoadedApp = {
     root: string;
     config: AppConfig;
     registry: Registry;
     rawRegistry: LocaleRegistry;
     catalogDir: string;
+    /** Path of one catalog file relative to `catalogDir`, with `/` separators. */
+    catalogFile(locale: string, ns: string): string;
     /** Namespaces of the key source, sorted. */
     namespaces: string[];
     appNamespaces: string[];

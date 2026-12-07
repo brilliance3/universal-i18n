@@ -17,7 +17,7 @@ import {
   stripComments,
   supportedLocales,
   validateOptions
-} from "./chunk-W7RVTAQD.js";
+} from "./chunk-M2COJHXS.js";
 import "./chunk-XSPXN2O3.js";
 
 // packages/node/src/fs-pack-files.ts
