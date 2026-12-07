@@ -186,4 +186,19 @@ describe('universal-i18n audit: ARIA settings and apps without a config', () => 
       console.error = quiet.error;
     }
   });
+
+  it('does not report a sentence key passed to a translate function (Korean text used as keys)', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ui18n-keys-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(
+      join(root, 'src/menu.ts'),
+      `export const items = [t('설정'), tk("구슬 {n}개", { n: 2 }), t(\`처음으로\`), t(\`\${kind}님 환영해요\`)];
+export const notWrapped = '홈 화면';
+`,
+    );
+    const r = auditSources({ root, audit: { functions: ['t', 'tk'] } });
+    expect(r.findings.filter((f) => f.kind === 'hardcoded').map((f) => f.text)).toEqual(['${kind}님 환영해요', '홈 화면']);
+    expect(r.findings.filter((f) => f.kind === 'dynamic-key').map((f) => f.text)).toEqual(['t(`${kind}님 환영해요`)']);
+  });
 });
+

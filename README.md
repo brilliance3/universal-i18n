@@ -21,7 +21,7 @@ CLI·플러그인·npm 패키지 이름, import 경로, JSON Schema는 바꾸지
 Pin a tag — never a branch or a range:
 
 ```bash
-npm install --save-exact "github:brilliance3/universal-i18n#v0.2.2" i18next@26.4.2
+npm install --save-exact "github:brilliance3/universal-i18n#v0.2.3" i18next@26.4.2
 ```
 
 | Import | What |
