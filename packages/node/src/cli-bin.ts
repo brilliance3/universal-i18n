@@ -1,4 +1,5 @@
 #!/usr/bin/env node
 import { main } from './cli';
 
-process.exit(main(process.argv.slice(2)));
+// exitCode, not process.exit(): exit() drops stdout still queued for a pipe (output cut at 64 KB).
+process.exitCode = main(process.argv.slice(2));

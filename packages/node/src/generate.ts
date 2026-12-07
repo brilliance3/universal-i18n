@@ -27,7 +27,7 @@ export function renderKeys(app: LoadedApp): string {
 export function renderResources(app: LoadedApp, from: string): string {
   let out = HEADER('universal-i18n generate');
   const locales = app.registry.bundledLocales;
-  for (const l of locales) for (const ns of app.appNamespaces) out += `import ${ident(l, ns)} from '${from}/${l}/${ns}.json';\n`;
+  for (const l of locales) for (const ns of app.appNamespaces) out += `import ${ident(l, ns)} from '${from}/${app.catalogFile(l, ns)}';\n`;
   out += `\nexport const resources = {\n`;
   for (const l of locales) out += `  ${JSON.stringify(l)}: {\n${app.appNamespaces.map((ns) => `    ${JSON.stringify(ns)}: ${ident(l, ns)},`).join('\n')}\n  },\n`;
   out += `} as const;\n`;

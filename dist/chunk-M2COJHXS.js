@@ -23,8 +23,12 @@ function loadApp(configPath = CONFIG_FILE) {
   const rawRegistry = JSON.parse(readFileSync(path(config.registry), "utf8"));
   const registry = createRegistry(rawRegistry);
   const catalogDir = path(config.catalogs);
+  const layout = config.catalogLayout ?? "folders";
+  if (layout !== "folders" && layout !== "flat") throw new Error(`catalogLayout must be "folders" or "flat", not ${JSON.stringify(layout)}`);
+  const catalogFile = (locale, ns) => layout === "flat" ? `${ns}.${locale}.json` : `${locale}/${ns}.json`;
+  const flatFiles = () => existsSync(catalogDir) ? readdirSync(catalogDir).map((f) => /^([^.]+)\.([^.]+)\.json$/.exec(f)).filter((m) => !!m).map((m) => [m[1], m[2]]) : [];
   const readNs = (locale, ns) => {
-    const f = join(catalogDir, locale, `${ns}.json`);
+    const f = join(catalogDir, catalogFile(locale, ns));
     try {
       return JSON.parse(readFileSync(f, "utf8"));
     } catch (e) {
@@ -33,6 +37,10 @@ function loadApp(configPath = CONFIG_FILE) {
     }
   };
   const listNs = (locale) => {
+    if (layout === "flat") {
+      const list = flatFiles().filter(([, l]) => l === locale).map(([ns]) => ns).sort();
+      return list.length ? list : null;
+    }
     const d = join(catalogDir, locale);
     return existsSync(d) ? readdirSync(d).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort() : null;
   };
@@ -44,12 +52,13 @@ function loadApp(configPath = CONFIG_FILE) {
     registry,
     rawRegistry,
     catalogDir,
+    catalogFile,
     namespaces,
     appNamespaces: namespaces.filter((n) => !separate.includes(n)),
     path,
     readNs,
     listNs,
-    catalogLocales: () => existsSync(catalogDir) ? readdirSync(catalogDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []
+    catalogLocales: () => layout === "flat" ? [...new Set(flatFiles().map(([, l]) => l))].sort() : existsSync(catalogDir) ? readdirSync(catalogDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []
   };
 }
 
@@ -86,7 +95,7 @@ export type MessageKey = NamespaceKeys[keyof NamespaceKeys];
 function renderResources(app, from) {
   let out = HEADER("universal-i18n generate");
   const locales = app.registry.bundledLocales;
-  for (const l of locales) for (const ns of app.appNamespaces) out += `import ${ident(l, ns)} from '${from}/${l}/${ns}.json';
+  for (const l of locales) for (const ns of app.appNamespaces) out += `import ${ident(l, ns)} from '${from}/${app.catalogFile(l, ns)}';
 `;
   out += `
 export const resources = {
@@ -144,7 +153,8 @@ function runCheck(app, opts = {}) {
   errors.push(...checkCritical(app.rawRegistry, opts.release ?? false));
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
-  if (!app.namespaces.length) errors.push(`${app.config.catalogs}/${source}: key source catalog missing`);
+  const flat = app.config.catalogLayout === "flat";
+  if (!app.namespaces.length) errors.push(`${app.config.catalogs}/${flat ? `*.${source}.json` : source}: key source catalog missing`);
   for (const dir of app.catalogLocales()) {
     const entry = app.registry.entry(dir);
     if (!entry) errors.push(`${app.config.catalogs}/${dir}: not in the registry`);
@@ -154,7 +164,7 @@ function runCheck(app, opts = {}) {
     const files = app.listNs(entry.tag);
     const shipped = entry.tier === "bundled" && entry.status === "active";
     if (!files) {
-      if (shipped) errors.push(`${entry.tag}: ${app.config.catalogs}/${entry.tag} folder missing`);
+      if (shipped) errors.push(`${entry.tag}: ${app.config.catalogs}/${flat ? `*.${entry.tag}.json files` : `${entry.tag} folder`} missing`);
       continue;
     }
     if (entry.tag === source) continue;
@@ -166,7 +176,7 @@ function runCheck(app, opts = {}) {
       const src = app.readNs(source, ns);
       const tgt = app.readNs(entry.tag, ns);
       if (!tgt) {
-        if (shipped) errors.push(`${entry.tag}/${ns}.json missing`);
+        if (shipped) errors.push(`${app.catalogFile(entry.tag, ns)} missing`);
         else {
           const a2 = analyzeNamespace(entry.tag, ns, src, {}, vopts);
           total += a2.total;

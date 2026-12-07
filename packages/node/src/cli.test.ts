@@ -83,4 +83,50 @@ describe('universal-i18n check / generate', () => {
     const { app } = sampleApp({ interpolation: 'double' });
     expect(runCheck(app).errors).toEqual([]);
   });
+
+  it('reads a flat catalog folder (<ns>.<locale>.json) with catalogLayout "flat"', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ui18n-flat-'));
+    const write = (rel: string, data: unknown) => {
+      mkdirSync(join(root, rel, '..'), { recursive: true });
+      writeFileSync(join(root, rel), typeof data === 'string' ? data : JSON.stringify(data, null, 2));
+    };
+    write('universal-i18n.config.json', {
+      registry: 'registry.json',
+      catalogs: 'dict',
+      catalogLayout: 'flat',
+      sentenceKeys: true,
+      generated: { resources: 'src/resources.ts', supportedLocales: 'src/supported-locales.json' },
+    });
+    write('registry.json', {
+      keySource: 'ko',
+      translationSource: 'ko',
+      fallbacks: ['en'],
+      locales: [
+        { tag: 'ko', tier: 'bundled', status: 'active', reviewStatus: 'source', packVersion: 0, features: { ...feat, payment: true, legal: true } },
+        { tag: 'en', tier: 'bundled', status: 'active', reviewStatus: 'machine', packVersion: 0, features: feat },
+        { tag: 'zh-Hant', tier: 'bundled', status: 'active', reviewStatus: 'machine', packVersion: 0, features: feat },
+      ],
+    });
+    write('dict/game.ko.json', { '시작. 준비됐나요?': '시작. 준비됐나요?', '점수 {n}': '점수 {n}' });
+    write('dict/game.en.json', { '시작. 준비됐나요?': 'Start. Ready?', '점수 {n}': 'Score {n}' });
+    write('dict/game.zh-Hant.json', { '시작. 준비됐나요?': '開始。準備好了嗎？', '점수 {n}': '分數 {n}' });
+    write('dict/menu.ko.json', { 홈: '홈' });
+    write('dict/menu.en.json', { 홈: 'Home' });
+    write('dict/README.md', 'not a catalog');
+    const app = loadApp(join(root, 'universal-i18n.config.json'));
+    expect(app.namespaces).toEqual(['game', 'menu']);
+    expect(app.catalogLocales()).toEqual(['en', 'ko', 'zh-Hant']);
+    expect(app.readNs('zh-Hant', 'game')).toMatchObject({ '점수 {n}': '分數 {n}' });
+    for (const f of generatedFiles(app)) write(f.path, f.content);
+    expect(readFileSync(join(root, 'src/resources.ts'), 'utf8')).toContain(`from '../dict/game.zh-Hant.json';`);
+    expect(runCheck(app).errors).toEqual(['menu.zh-Hant.json missing']);
+    write('dict/menu.zh-Hant.json', { 홈: '首頁' });
+    expect(runCheck(loadApp(join(root, 'universal-i18n.config.json')))).toEqual({ errors: [], notes: [] });
+  });
+
+  it('rejects an unknown catalogLayout', () => {
+    const { root, write } = sampleApp();
+    write('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', catalogLayout: 'nested' });
+    expect(() => loadApp(join(root, 'universal-i18n.config.json'))).toThrow(/catalogLayout must be "folders" or "flat"/);
+  });
 });

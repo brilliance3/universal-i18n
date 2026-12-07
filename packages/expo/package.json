@@ -1,6 +1,6 @@
 {
   "name": "@universal-i18n/expo",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Expo / React Native adapters: device languages (expo-localization), file storage for the choice and packs (expo-file-system), foreground refresh, native locale config.",
   "type": "module",

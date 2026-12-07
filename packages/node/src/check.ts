@@ -45,7 +45,8 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
   errors.push(...checkCritical(app.rawRegistry, opts.release ?? false));
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
-  if (!app.namespaces.length) errors.push(`${app.config.catalogs}/${source}: key source catalog missing`);
+  const flat = app.config.catalogLayout === 'flat';
+  if (!app.namespaces.length) errors.push(`${app.config.catalogs}/${flat ? `*.${source}.json` : source}: key source catalog missing`);
 
   for (const dir of app.catalogLocales()) {
     const entry = app.registry.entry(dir);
@@ -57,7 +58,7 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
     const files = app.listNs(entry.tag);
     const shipped = entry.tier === 'bundled' && entry.status === 'active';
     if (!files) {
-      if (shipped) errors.push(`${entry.tag}: ${app.config.catalogs}/${entry.tag} folder missing`);
+      if (shipped) errors.push(`${entry.tag}: ${app.config.catalogs}/${flat ? `*.${entry.tag}.json files` : `${entry.tag} folder`} missing`);
       continue;
     }
     if (entry.tag === source) continue;
@@ -69,7 +70,7 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
       const src = app.readNs(source, ns)!;
       const tgt = app.readNs(entry.tag, ns);
       if (!tgt) {
-        if (shipped) errors.push(`${entry.tag}/${ns}.json missing`);
+        if (shipped) errors.push(`${app.catalogFile(entry.tag, ns)} missing`);
         else {
           const a = analyzeNamespace(entry.tag, ns, src, {}, vopts);
           total += a.total;

@@ -2,6 +2,16 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## 0.2.2
+
+Added:
+
+- `"catalogLayout": "flat"` in `universal-i18n.config.json`: reads catalogs kept in one folder as `<dir>/<namespace>.<locale>.json`, so an app that already stores its dictionaries that way can use `check`, `generate` and `audit` without moving files. The default, `"folders"`, is unchanged.
+
+Fixed:
+
+- The CLI no longer cuts off output above 64 KB when it is piped (for example `audit --json | jq`). Exit codes are unchanged.
+
 ## 0.2.1
 
 Fixed:
