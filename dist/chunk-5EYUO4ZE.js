@@ -157,6 +157,7 @@ function readNativeStrings(app, tag) {
 
 // packages/node/src/check.ts
 import { existsSync as existsSync3, readFileSync as readFileSync3 } from "fs";
+import { join as join3 } from "path";
 import { relative, dirname as dirname2 } from "path";
 function validateOptions(app) {
   return { interpolation: app.config.interpolation ?? "single", scriptGuard: app.config.scriptGuard === false ? false : void 0 };
@@ -236,7 +237,7 @@ function runCheck(app, opts = {}) {
       for (const k of n.ios ?? []) if (!s.ios?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: ios.${k} missing`);
       for (const k of n.android ?? []) if (!s.android?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: android.${k} missing`);
     }
-    if (opts.release) errors.push(...checkIosNative(app));
+    if (opts.release) errors.push(...checkIosNative(app), ...checkAndroidNative(app));
   }
   return { errors, notes };
 }
@@ -269,10 +270,51 @@ function checkIosNative(app) {
   }
   return errors;
 }
+var ANDROID_LEGACY = { he: "iw", id: "in", yi: "ji" };
+var ANDROID_ZH = { Hans: ["CN", "SG"], Hant: ["TW", "HK", "MO"] };
+function androidValuesDirs(tag) {
+  const parts = tag.split("-");
+  const lang = parts[0].toLowerCase();
+  const script = parts.find((p, i) => i > 0 && p.length === 4);
+  const region = parts.find((p, i) => i > 0 && (p.length === 2 || /^\d{3}$/.test(p)));
+  const langs = [lang, ...ANDROID_LEGACY[lang] ? [ANDROID_LEGACY[lang]] : []];
+  const out = [];
+  for (const l of langs) {
+    if (!script) out.push(`values-${l}${region ? `-r${region.toUpperCase()}` : ""}`);
+    out.push(`values-b+${[l, script, region].filter(Boolean).join("+")}`);
+    if (script && lang === "zh") for (const r of ANDROID_ZH[script] ?? []) out.push(`values-zh-r${r}`);
+  }
+  if (script && !out.includes(`values-b+${lang}+${script}`)) out.push(`values-b+${lang}+${script}`);
+  return [...new Set(out)];
+}
+function androidString(xml, key) {
+  const m = new RegExp(`<string\\s+name="${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*?(?:/>|>([\\s\\S]*?)</string>)`).exec(xml);
+  return (m?.[1] ?? "").trim();
+}
+function checkAndroidNative(app) {
+  const n = app.config.nativeStrings;
+  if (!n.androidRes) return [];
+  const errors = [];
+  const res = n.androidRes.replace(/\/$/, "");
+  const keys = n.android?.length ? n.android : ["app_name"];
+  for (const tag of supportedLocales(app).locales) {
+    const dirs = [...androidValuesDirs(tag), ...tag === n.androidDefaultLocale ? ["values"] : []];
+    const dir = dirs.find((d) => existsSync3(join3(app.path(res), d, "strings.xml")));
+    if (!dir) {
+      const shown = androidValuesDirs(tag).filter((d, i) => i === 0 || /^values-(zh-r|iw|in|ji)/.test(d));
+      const hint = n.androidDefaultLocale ? "" : " (or set nativeStrings.androidDefaultLocale to the language of values/)";
+      errors.push(`${res}: no strings.xml for ${tag} (${shown[0]}/${shown.length > 1 ? ` or ${shown[1]}/\u2026` : ""}): ${keys.join(", ")} fall back to another language${hint}`);
+      continue;
+    }
+    const xml = readFileSync3(join3(app.path(res), dir, "strings.xml"), "utf8");
+    for (const k of keys) if (!androidString(xml, k)) errors.push(`${res}/${dir}/strings.xml: ${k} has no ${tag} text`);
+  }
+  return errors;
+}
 
 // packages/node/src/audit.ts
 import { existsSync as existsSync4, readdirSync as readdirSync2, readFileSync as readFileSync4, statSync } from "fs";
-import { join as join3, relative as relative2, sep } from "path";
+import { join as join4, relative as relative2, sep } from "path";
 var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css"];
 var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".less"];
 var CSS = /\.(css|scss|less)$/;
@@ -334,7 +376,7 @@ function suggestKey(file, text) {
 function walk(dir, exts, out = []) {
   if (!existsSync4(dir)) return out;
   for (const f of readdirSync2(dir)) {
-    const p = join3(dir, f);
+    const p = join4(dir, f);
     if (statSync(p).isDirectory()) {
       if (f !== "node_modules" && !f.startsWith(".")) walk(p, exts, out);
     } else if (exts.some((e) => f.endsWith(e)) && !/\.(test|spec)\.[cm]?[tj]sx?$/.test(f) && !f.endsWith(".d.ts")) out.push(p);
@@ -368,7 +410,7 @@ function auditSources(input) {
   const dirs = audit?.dirs ?? ["src"];
   const exts = audit?.extensions ?? DEFAULT_EXTENSIONS;
   const skip = [...input.skip ?? [], ...audit?.ignore ?? []].map((p) => p.replace(/^\.\//, "").split(/[\\/]/).join(sep));
-  const files = dirs.flatMap((d) => walk(join3(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
+  const files = dirs.flatMap((d) => walk(join4(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
   const script = SOURCE_SCRIPTS[(input.keySource ?? "ko").split("-")[0]];
   const fns = (audit?.functions ?? ["t"]).map((f) => f.replace(/[.$]/g, "\\$&")).join("|");
   const callRe = new RegExp(`(?:^|[^\\w.$])(${fns})\\(\\s*`, "g");
@@ -492,7 +534,7 @@ function formatAudit(r, app) {
 
 // packages/node/src/init.ts
 import { existsSync as existsSync5, mkdirSync, writeFileSync } from "fs";
-import { dirname as dirname3, join as join4 } from "path";
+import { dirname as dirname3, join as join5 } from "path";
 var none = { ui: true, payment: false, legal: false };
 function initApp(root, opts = {}) {
   const source = opts.source ?? "ko";
@@ -523,15 +565,15 @@ function initApp(root, opts = {}) {
     [config.registry, registry],
     ...[.../* @__PURE__ */ new Set([source, "en"])].map((tag) => [`${config.catalogs}/${tag}/${ns}.json`, {}])
   ];
-  const taken = values.map(([p]) => p).filter((p) => existsSync5(join4(root, p)));
+  const taken = values.map(([p]) => p).filter((p) => existsSync5(join5(root, p)));
   if (taken.length) throw new Error(`already exists: ${taken.join(", ")} (init never overwrites; edit the files instead)`);
   const write = (rel, text) => {
-    mkdirSync(dirname3(join4(root, rel)), { recursive: true });
-    writeFileSync(join4(root, rel), text);
+    mkdirSync(dirname3(join5(root, rel)), { recursive: true });
+    writeFileSync(join5(root, rel), text);
   };
   for (const [p, v] of values) write(p, `${JSON.stringify(v, null, 2)}
 `);
-  const generated = generatedFiles(loadApp(join4(root, CONFIG_FILE)));
+  const generated = generatedFiles(loadApp(join5(root, CONFIG_FILE)));
   for (const f of generated) write(f.path, f.content);
   return [...values.map(([p]) => p), ...generated.map((f) => f.path)];
 }
@@ -633,6 +675,7 @@ export {
   catalogImportPath,
   generatedFiles,
   runCheck,
+  androidValuesDirs,
   stripComments,
   auditApp,
   auditSources,

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadApp, type AppConfig } from './config';
-import { generatedFiles, runCheck } from './check';
+import { androidValuesDirs, generatedFiles, runCheck } from './check';
 
 const feat = { ui: true, payment: false, legal: false };
 
@@ -48,6 +48,15 @@ const IOS = {
 } as const;
 type Tag = 'ko' | 'en' | 'zh-Hant';
 
+/** A Capacitor strings.xml: app name plus values nobody reads in another language. */
+const stringsXml = (appName: string) => `<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">${appName}</string>
+    <string name="title_activity_main">${appName}</string>
+    <string name="package_name">com.example.tiltmaze</string>
+</resources>
+`;
+
 function nativeApp(opts: { native?: Partial<NonNullable<AppConfig['nativeStrings']>>; generated?: AppConfig['generated']; drop?: Array<[Tag, keyof typeof IOS]> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ui18n-native-'));
   const write = (rel: string, data: unknown) => {
@@ -75,9 +84,12 @@ function nativeApp(opts: { native?: Partial<NonNullable<AppConfig['nativeStrings
     write(`locales/catalogs/${tag}/ui.json`, { start: tag });
     const ios: Record<string, string> = {};
     for (const [k, v] of Object.entries(IOS)) if (!opts.drop?.some(([t, d]) => t === tag && d === k)) ios[k] = v[tag];
-    write(`locales/native/${tag}.json`, { ios, android: { app_name: IOS.CFBundleName[tag] } });
+    write(`locales/native/${tag}.json`, { ios, android: { app_name: IOS.CFBundleName[tag], title_activity_main: IOS.CFBundleName[tag] } });
   }
   write('ios/App/App/Info.plist', INFO_PLIST);
+  write('android/app/src/main/res/values/strings.xml', stringsXml('Tilt Maze'));
+  write('android/app/src/main/res/values-ko/strings.xml', stringsXml('틸트 미로'));
+  write('android/app/src/main/res/values-b+zh+Hant/strings.xml', stringsXml('傾斜迷宮'));
   write('ios/App/App.xcodeproj/project.pbxproj', pbxproj(['en', 'ko', 'zh-Hant']));
   const load = () => loadApp(join(root, 'universal-i18n.config.json'));
   for (const f of generatedFiles(load())) write(f.path, f.content);
@@ -151,5 +163,54 @@ describe('iOS InfoPlist.strings (Capacitor / native iOS)', () => {
       'ios/App/App.xcodeproj/project.pbxproj: knownRegions lacks ko, zh-Hant',
     ]);
     expect(runCheck(load()).errors).toEqual([]);
+  });
+});
+
+describe('Android strings.xml per language (check --release)', () => {
+  const res = 'android/app/src/main/res';
+
+  it('every shipped language has its user-visible values; values/ counts for androidDefaultLocale', () => {
+    const { load } = nativeApp({ native: { android: ['app_name'], androidRes: res, androidDefaultLocale: 'en' } });
+    expect(runCheck(load(), { release: true })).toEqual({ errors: [], notes: [] });
+  });
+
+  it('a shipped language without its folder or value fails, release only', () => {
+    const { load, write, root } = nativeApp({ native: { android: ['app_name', 'title_activity_main'], androidRes: res, androidDefaultLocale: 'en' } });
+    rmSync(join(root, res, 'values-b+zh+Hant'), { recursive: true });
+    write(`${res}/values-ko/strings.xml`, `<resources>\n  <string name="app_name">틸트 미로</string>\n  <string name="title_activity_main"></string>\n</resources>\n`);
+    expect(runCheck(load()).errors).toEqual([]);
+    expect(runCheck(load(), { release: true }).errors).toEqual([
+      `${res}/values-ko/strings.xml: title_activity_main has no ko text`,
+      `${res}: no strings.xml for zh-Hant (values-b+zh+Hant/ or values-zh-rTW/…): app_name, title_activity_main fall back to another language`,
+    ]);
+  });
+
+  it('without androidDefaultLocale every shipped language needs its own folder', () => {
+    const { load } = nativeApp({ native: { android: ['app_name'], androidRes: res } });
+    expect(runCheck(load(), { release: true }).errors).toEqual([
+      `${res}: no strings.xml for en (values-en/): app_name fall back to another language (or set nativeStrings.androidDefaultLocale to the language of values/)`,
+    ]);
+  });
+
+  it('accepts the other qualifier spellings Android reads (values-zh-rTW for zh-Hant, values-iw for he)', () => {
+    const { load, root, write } = nativeApp({ native: { android: ['app_name'], androidRes: res, androidDefaultLocale: 'en' } });
+    rmSync(join(root, res, 'values-b+zh+Hant'), { recursive: true });
+    write(`${res}/values-zh-rTW/strings.xml`, stringsXml('傾斜迷宮'));
+    expect(runCheck(load(), { release: true }).errors).toEqual([]);
+  });
+
+  it('maps BCP 47 tags to the folders Android reads, the recommended one first', () => {
+    expect(androidValuesDirs('ko')).toEqual(['values-ko', 'values-b+ko']);
+    expect(androidValuesDirs('pt-BR')).toEqual(['values-pt-rBR', 'values-b+pt+BR']);
+    expect(androidValuesDirs('zh-Hans')).toEqual(['values-b+zh+Hans', 'values-zh-rCN', 'values-zh-rSG']);
+    expect(androidValuesDirs('zh-Hant')).toEqual(['values-b+zh+Hant', 'values-zh-rTW', 'values-zh-rHK', 'values-zh-rMO']);
+    expect(androidValuesDirs('he')).toEqual(['values-he', 'values-b+he', 'values-iw', 'values-b+iw']);
+    expect(androidValuesDirs('id')).toEqual(['values-id', 'values-b+id', 'values-in', 'values-b+in']);
+  });
+
+  it('checks app_name when nativeStrings.android lists nothing', () => {
+    const { load, write } = nativeApp({ native: { androidRes: res, androidDefaultLocale: 'en' } });
+    write(`${res}/values-ko/strings.xml`, '<resources/>\n');
+    expect(runCheck(load(), { release: true }).errors).toEqual([`${res}/values-ko/strings.xml: app_name has no ko text`]);
   });
 });

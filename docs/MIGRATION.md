@@ -25,7 +25,7 @@
 ## 3. 연결
 - React/Vite: `I18nProvider`(`useBrowserLocales`, `localStorageStore`, `applyToDocument`) + 기존 `t()`/`useT()` 인터페이스를 유지하는 얇은 래퍼. 화면 코드는 그대로 둔다.
 - Expo: `useDeviceLocales`, `expoPreferenceStore`, `expoPackFiles`, `subscribeAppForeground`; `app.config.ts`에 `expoLocalesMap`·`iosInfoPlist`; Android는 생성된 `locales_config.xml`.
-- 앱 이름·권한 문구(ATT 등)는 언어마다 `nativeStrings`에 둔다. Capacitor iOS는 `InfoPlist.strings`를 생성하고 Xcode 프로젝트에 한 번 추가한다([NATIVE.md](NATIVE.md)).
+- 앱 이름·권한 문구(ATT 등)는 언어마다 `nativeStrings`에 둔다. Capacitor iOS는 `InfoPlist.strings`를 생성하고 Xcode 프로젝트에 한 번 추가한다. Android는 `values-<언어>/strings.xml`을 `check --release`가 확인한다([NATIVE.md](NATIVE.md)).
 - 동적 키(`mission.${id}.title`)는 헬퍼 한 곳에서 만들고, 모든 id에 키가 있는지 테스트한다.
 - 게임 엔진·시뮬레이션은 번역 때문에 고치지 않는다. 엔진이 내는 문구는 표시 계층에서 키로 바꾼다.
 

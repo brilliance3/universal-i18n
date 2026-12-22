@@ -8,6 +8,7 @@ Added (nothing changes for apps that do not set the new fields):
 
 - `generated.iosInfoPlistStrings` (Capacitor / native iOS): `generate` writes `<locale>.lproj/InfoPlist.strings` for every shipped language from the `ios` native strings, so the app name and permission prompts (ATT …) are shown in each language. Source: 2026-12-22, five Capacitor apps had only `Base.lproj` (ATT prompt in one language); #C (sign-in sheet showed 'App', gravity_tetris #53).
 - `nativeStrings.iosInfoPlist` / `nativeStrings.iosProject`: `check --release` requires text in every shipped language for each user-visible Info.plist key (`NS…UsageDescription`, `CFBundleDisplayName`, `CFBundleName`), the generated strings, and `InfoPlist.strings` plus every shipped language in the Xcode project's `knownRegions`.
+- `nativeStrings.androidRes` / `nativeStrings.androidDefaultLocale`: `check --release` requires every `android` key (default `app_name`) with text in `values-<locale>/strings.xml` for every shipped language (also reads `values-b+zh+Hant`, `values-zh-rTW`, `values-iw`, …). Pairs with the generated `locales_config.xml`. Source: request 2 (2026-12-22); marblemaze has only `res/values/`. `androidValuesDirs(tag)` is exported.
 - `docs/NATIVE.md`; tests for the existing `nativeStrings` check.
 
 ## 0.2.3
