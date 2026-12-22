@@ -30,6 +30,12 @@ export type AppConfig = {
         supportedLocales?: string;
         /** Android 13+ per-app language list (`res/xml/locales_config.xml`). */
         androidLocaleConfig?: string;
+        /**
+         * Capacitor / native iOS: the folder holding Info.plist (e.g. `ios/App/App`). Gets
+         * `<locale>.lproj/InfoPlist.strings` for every shipped language from the `ios` native strings
+         * (app name, permission prompts). Expo apps use `expoLocalesMap` instead.
+         */
+        iosInfoPlistStrings?: string;
     };
     /** `audit`: folders to scan (default `src`), file extensions, paths to skip, translate function names (default `t`). */
     audit?: {
@@ -43,6 +49,13 @@ export type AppConfig = {
         dir: string;
         ios?: string[];
         android?: string[];
+        /**
+         * Capacitor / native iOS Info.plist. `check --release` requires text in every shipped language
+         * for each user-visible key it holds (`NS…UsageDescription`, `CFBundleDisplayName`, `CFBundleName`).
+         */
+        iosInfoPlist?: string;
+        /** Xcode `project.pbxproj`. `check --release` requires InfoPlist.strings in it and every shipped language in `knownRegions`. */
+        iosProject?: string;
     };
 };
 export type CatalogLayout = 'folders' | 'flat';

@@ -9,7 +9,9 @@ import {
   initApp,
   loadApp,
   main,
+  readNativeStrings,
   renderAndroidLocaleConfig,
+  renderInfoPlistStrings,
   renderKeys,
   renderResources,
   renderSupportedLocales,
@@ -17,7 +19,7 @@ import {
   stripComments,
   supportedLocales,
   validateOptions
-} from "./chunk-MFNRQQNL.js";
+} from "./chunk-WUC65NO2.js";
 import "./chunk-XSPXN2O3.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -51,7 +53,9 @@ export {
   initApp,
   loadApp,
   main,
+  readNativeStrings,
   renderAndroidLocaleConfig,
+  renderInfoPlistStrings,
   renderKeys,
   renderResources,
   renderSupportedLocales,

@@ -10,3 +10,14 @@ export declare function supportedLocales(app: LoadedApp): {
 };
 export declare function renderSupportedLocales(app: LoadedApp): string;
 export declare function renderAndroidLocaleConfig(app: LoadedApp): string;
+/** `<locale>.lproj/InfoPlist.strings` per shipped language with native strings, from `<nativeStrings.dir>/<locale>.json` `ios`. */
+export declare function renderInfoPlistStrings(app: LoadedApp, folder: string): Array<{
+    path: string;
+    content: string;
+}>;
+export type NativeStringsFile = {
+    ios?: Record<string, string>;
+    android?: Record<string, string>;
+};
+/** `<nativeStrings.dir>/<locale>.json`, or undefined when the file is missing. */
+export declare function readNativeStrings(app: LoadedApp, tag: string): NativeStringsFile | undefined;
