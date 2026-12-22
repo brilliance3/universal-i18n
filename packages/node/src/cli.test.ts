@@ -129,4 +129,36 @@ describe('universal-i18n check / generate', () => {
     write('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', catalogLayout: 'nested' });
     expect(() => loadApp(join(root, 'universal-i18n.config.json'))).toThrow(/catalogLayout must be "folders" or "flat"/);
   });
+
+  it('a new key in a critical namespace (an error code added to sign-in) fails for every shipped language, release or not', () => {
+    // Source #E/#F (gravity_tetris #55): a new sign-in failure needs text in every language.
+    const { root, write } = sampleApp({ ja: { start: 'スタート' } });
+    write('locales/catalogs/ko/legal.json', { terms: '약관', refused: '이 계정으로는 로그인할 수 없어요.' });
+    const app = loadApp(join(root, 'universal-i18n.config.json'));
+    for (const f of generatedFiles(app)) write(f.path, f.content);
+    const fresh = loadApp(join(root, 'universal-i18n.config.json'));
+    for (const release of [false, true]) {
+      const r = runCheck(fresh, { release });
+      expect(r.errors).toEqual(['en/legal: missing key refused', 'ar/legal: missing key refused']);
+      expect(r.notes).toEqual(['ja (planned): 25% translated — not offered until it is complete and active']);
+    }
+  });
+
+  it('store text (IAP names, listings) as a separate namespace: checked for every shipped language, kept out of the app bundle', () => {
+    const { root, write } = sampleApp();
+    write('universal-i18n.config.json', {
+      registry: 'locales/registry.json',
+      catalogs: 'locales/catalogs',
+      separateNamespaces: ['store'],
+      generated: { resources: 'src/generated/resources.ts' },
+    });
+    write('locales/catalogs/ko/store.json', { iap: { removeAds: { name: '광고 제거', description: '판 사이 전체 화면 광고가 없어요. 한 번만 구매해요.' } } });
+    write('locales/catalogs/en/store.json', { iap: { removeAds: { name: 'Remove Ads', description: 'No full-screen ads between runs. One-time purchase.' } } });
+    write('locales/catalogs/ar/store.json', { iap: { removeAds: { name: 'إزالة الإعلانات' } } });
+    const app = loadApp(join(root, 'universal-i18n.config.json'));
+    for (const f of generatedFiles(app)) write(f.path, f.content);
+    expect(readFileSync(join(root, 'src/generated/resources.ts'), 'utf8')).not.toContain('store');
+    expect(runCheck(loadApp(join(root, 'universal-i18n.config.json')), { release: true }).errors).toEqual(['ar/store: missing key iap.removeAds.description']);
+  });
 });
+

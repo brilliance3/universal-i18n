@@ -33,5 +33,8 @@
 - 언어 결정(명시적 → 기기 순서 → 대체), 저장 형식 호환, 선택 UI(키보드·검색·포커스) 테스트.
 - `npx universal-i18n check`를 CI에. 번들 크기 전후 비교를 보고서에 적는다.
 
+## 출시 전
+스토어 문구(`store` namespace), 오류 코드별 문구, 심사 메모: [APP_RELEASE.md](APP_RELEASE.md).
+
 ## 5. 언어 추가
 `planned`로 레지스트리에 추가 → 카탈로그를 조금씩 채움(`check`가 진행률 표시) → 완성되면 `active` → `generate` → 네이티브 목록 갱신.

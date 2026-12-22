@@ -59,6 +59,7 @@ Rules
 - Payment and legal text: never on machine translation; with `--release`, only `source` or `reviewed` text.
 - Missing text is never silent: CI fails for shipped languages; at runtime it is reported and falls back or shows `⟦key⟧`.
 - Translation-provider keys never reach an app: the pack pipeline runs on a server or in a CLI.
+- Before a store release: store text (IAP names, listings) as a `store` namespace, one key per error code, and the review note — see [docs/APP_RELEASE.md](docs/APP_RELEASE.md).
 
 ## Develop
 
