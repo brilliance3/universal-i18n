@@ -54,6 +54,13 @@ export type AppConfig = {
     iosInfoPlist?: string;
     /** Xcode `project.pbxproj`. `check --release` requires InfoPlist.strings in it and every shipped language in `knownRegions`. */
     iosProject?: string;
+    /**
+     * Android `res` folder (e.g. `android/app/src/main/res`). `check --release` requires every
+     * `android` key (default `app_name`) with text in `values-<locale>/strings.xml` for every shipped language.
+     */
+    androidRes?: string;
+    /** Language of `res/values/` (no qualifier); that language may keep its text there. */
+    androidDefaultLocale?: string;
   };
 };
 

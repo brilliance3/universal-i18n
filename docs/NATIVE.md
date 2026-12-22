@@ -54,6 +54,29 @@
 
 `.lproj` 폴더 이름은 레지스트리의 BCP 47 태그 그대로다(`ko`, `en`, `zh-Hans`, `zh-Hant`).
 
+## Android(Capacitor·네이티브)
+`generate`가 만드는 `locales_config.xml`은 시스템 언어 설정에 나올 언어 목록일 뿐이다. 앱 이름 같은 문구는
+`res/values-<언어>/strings.xml`에 따로 있어야 그 언어로 보인다.
+
+> 근거: 요청 2(2026-12-22, `locales_config.xml` 생성과 짝). marblemaze(읽기 전용 확인)도 `res/values/`만 있어
+> 다른 언어에서는 `values/`의 앱 이름이 보인다.
+
+```jsonc
+"nativeStrings": {
+  "dir": "locales/native",
+  "android": ["app_name", "title_activity_main"],
+  "androidRes": "android/app/src/main/res",
+  "androidDefaultLocale": "en"
+}
+```
+- `check --release`: 출시 언어마다 `strings.xml`이 있고 `android`에 적은 키(비워 두면 `app_name`)에 문구가 있는지 본다.
+- 폴더 이름: `values-ko`, `values-pt-rBR`, 문자 체계가 있으면 `values-b+zh+Hant`. Android가 함께 읽는 옛 이름도
+  인정한다(`values-zh-rTW`·`values-zh-rHK`는 번체, `values-zh-rCN`은 간체, 히브리어 `values-iw`, 인도네시아어 `values-in`).
+- `androidDefaultLocale`: `res/values/`(한정자 없음)의 언어. 그 언어만 `values/`에 둘 수 있다. 설정하지 않으면
+  출시 언어 전부가 자기 폴더를 가져야 한다.
+- `package_name`·`custom_url_scheme`처럼 사람이 보지 않는 값은 `android`에 적지 않는다.
+- `strings.xml`은 생성하지 않는다. 앱이 다른 값도 같이 두는 파일이라 덮어쓰지 않기 위해서다. 문구는 `nativeStrings`와 같게 손으로 맞춘다.
+
 ## Expo
 Expo는 `app.config.ts`의 `locales: expoLocalesMap(supported, './locales/native')`가 같은 파일을 읽어 빌드할 때
 `InfoPlist.strings`·`strings.xml`을 만든다. 그래서 `generated.iosInfoPlistStrings`·`iosInfoPlist`·`iosProject`는 쓰지 않는다.
