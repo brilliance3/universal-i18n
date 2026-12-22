@@ -21,6 +21,8 @@ export declare function generatedFiles(app: LoadedApp): Array<{
  *   is checked for broken text only and reported with its coverage, never offered as supported
  * - generated files are up to date (they are never edited by hand)
  * - native strings exist for every shipped language
+ * - release, native iOS: every user-visible Info.plist key has text in every shipped language, the
+ *   texts are generated as InfoPlist.strings, and the Xcode project includes them for every language
  */
 export declare function runCheck(app: LoadedApp, opts?: {
     release?: boolean;

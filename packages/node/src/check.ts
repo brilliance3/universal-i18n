@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyzeNamespace, checkCritical, checkRegistry, type ValidateOptions } from '@universal-i18n/core';
 import type { LoadedApp } from './config';
-import { renderAndroidLocaleConfig, renderKeys, renderResources, renderSupportedLocales, supportedLocales } from './generate';
+import { readNativeStrings, renderAndroidLocaleConfig, renderInfoPlistStrings, renderKeys, renderResources, renderSupportedLocales, supportedLocales } from './generate';
 import { relative, dirname } from 'node:path';
 
 export type CheckResult = { errors: string[]; notes: string[] };
@@ -25,6 +25,7 @@ export function generatedFiles(app: LoadedApp): Array<{ path: string; content: s
   if (g.resources) out.push({ path: g.resources, content: renderResources(app, catalogImportPath(app, g.resources)) });
   if (g.supportedLocales) out.push({ path: g.supportedLocales, content: renderSupportedLocales(app) });
   if (g.androidLocaleConfig) out.push({ path: g.androidLocaleConfig, content: renderAndroidLocaleConfig(app) });
+  if (g.iosInfoPlistStrings) out.push(...renderInfoPlistStrings(app, g.iosInfoPlistStrings));
   return out;
 }
 
@@ -37,6 +38,8 @@ export function generatedFiles(app: LoadedApp): Array<{ path: string; content: s
  *   is checked for broken text only and reported with its coverage, never offered as supported
  * - generated files are up to date (they are never edited by hand)
  * - native strings exist for every shipped language
+ * - release, native iOS: every user-visible Info.plist key has text in every shipped language, the
+ *   texts are generated as InfoPlist.strings, and the Xcode project includes them for every language
  */
 export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): CheckResult {
   const errors: string[] = [];
@@ -95,15 +98,48 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
   const n = app.config.nativeStrings;
   if (n) {
     for (const tag of supportedLocales(app).locales) {
-      const file = join(app.path(n.dir), `${tag}.json`);
-      if (!existsSync(file)) {
+      const s = readNativeStrings(app, tag);
+      if (!s) {
         errors.push(`${n.dir}/${tag}.json missing (app name and permission prompts)`);
         continue;
       }
-      const s = JSON.parse(readFileSync(file, 'utf8')) as { ios?: Record<string, string>; android?: Record<string, string> };
       for (const k of n.ios ?? []) if (!s.ios?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: ios.${k} missing`);
       for (const k of n.android ?? []) if (!s.android?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: android.${k} missing`);
     }
+    if (opts.release) errors.push(...checkIosNative(app));
   }
   return { errors, notes };
+}
+
+/** Info.plist keys people see: permission prompts and the app name (system sign-in sheets show CFBundleName). */
+const USER_VISIBLE_PLIST_KEY = /^(NS\w*UsageDescription|CFBundleDisplayName|CFBundleName)$/;
+
+/** Release checks for a Capacitor / native iOS project (nothing to do for Expo, whose config plugin writes the strings). */
+function checkIosNative(app: LoadedApp): string[] {
+  const n = app.config.nativeStrings!;
+  const errors: string[] = [];
+  const shipped = supportedLocales(app).locales;
+  if (n.iosInfoPlist) {
+    const plist = readFileSync(app.path(n.iosInfoPlist), 'utf8');
+    const keys = [...plist.matchAll(/<key>\s*([^<\s]+)\s*<\/key>/g)].map((m) => m[1]!).filter((k) => USER_VISIBLE_PLIST_KEY.test(k));
+    for (const key of [...new Set(keys)].sort()) {
+      for (const tag of shipped) {
+        if (!readNativeStrings(app, tag)?.ios?.[key]?.trim()) errors.push(`${n.iosInfoPlist}: ${key} has no ${tag} text (${n.dir}/${tag}.json ios.${key})`);
+      }
+    }
+    if (!app.config.generated?.iosInfoPlistStrings) {
+      errors.push(`${n.iosInfoPlist}: set generated.iosInfoPlistStrings (the folder holding Info.plist) so the native strings reach the app as <locale>.lproj/InfoPlist.strings`);
+    }
+  }
+  if (n.iosProject) {
+    const project = readFileSync(app.path(n.iosProject), 'utf8');
+    if (!/\bInfoPlist\.strings\b/.test(project)) {
+      errors.push(`${n.iosProject}: InfoPlist.strings is not in the Xcode project, so iOS never reads it (Xcode: add the .lproj files to the App target, then Localize)`);
+    }
+    const block = /knownRegions\s*=\s*\(([^)]*)\)/.exec(project)?.[1] ?? '';
+    const regions = new Set(block.split(',').map((r) => r.trim().replace(/^"|"$/g, '')).filter(Boolean));
+    const lacking = shipped.filter((t) => !regions.has(t));
+    if (lacking.length) errors.push(`${n.iosProject}: knownRegions lacks ${lacking.join(', ')}`);
+  }
+  return errors;
 }

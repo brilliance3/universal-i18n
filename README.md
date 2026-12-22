@@ -30,7 +30,7 @@ npm install --save-exact "github:brilliance3/universal-i18n#v0.2.3" i18next@26.4
 | `universal-i18n/i18next` | Per-app translator: missing non-critical text falls back along the chain and is reported; critical namespaces (payment, legal, sign-in) never fall back; unknown keys render a visible `⟦key⟧` |
 | `universal-i18n/react` | `I18nProvider` / `useI18n`, headless language-picker model, browser storage and device languages, `<html lang dir>` |
 | `universal-i18n/expo` | Device languages via `expo-localization` (re-read on foreground), choice and pack files via `expo-file-system`, Expo `locales` map and iOS language list |
-| `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
+| `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`, iOS `<locale>.lproj/InfoPlist.strings` for Capacitor), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
 
 Apps already pinned to the old address (`github:brilliance3/brilliance3-universal-i18n-core#v0.1.0`) keep working: GitHub redirects the old repository name and the tag is the same commit. Switch to the new address when you next bump the pin.
 
@@ -51,7 +51,8 @@ The patterns follow public Claude i18n skills (hard-coded string search, dynamic
 universal-i18n.config.json            registry and catalog paths, critical namespaces, interpolation, generated files
 <locales>/registry.json               the app's languages: active/planned/disabled, bundled/remote, reviewStatus, features
 <locales>/catalogs/<lang>/<ns>.json   the app's text (owned by the app); "catalogLayout": "flat" reads <dir>/<ns>.<lang>.json instead
-generated: keys, resources, supported-locales.json — never edited by hand (check fails)
+<locales>/native/<lang>.json          app name and permission prompts per language (same format as Expo's locales map), see docs/NATIVE.md
+generated: keys, resources, supported-locales.json, InfoPlist.strings — never edited by hand (check fails)
 ```
 
 Rules
