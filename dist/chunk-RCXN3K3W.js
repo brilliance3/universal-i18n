@@ -310,7 +310,7 @@ function reviewState(app, tag, lock = readReviewLock(app)) {
       else if (!rec) reason = "never-reviewed";
       else if (rec.source !== digest(forms)) reason = "source-changed";
       else if (rec.text !== digest(current)) reason = "edited";
-      if (reason) tasks.push({ ns, key, reason, critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(" "), style).filter((p) => p !== "count") });
+      if (reason) tasks.push({ ns, key, reason, sourceChanged: !!rec && rec.source !== digest(forms), critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(" "), style).filter((p) => p !== "count") });
       else reviewed++;
     }
   }
@@ -351,7 +351,7 @@ function approveReview(app, tag, opts = {}) {
   const source = app.rawRegistry.keySource;
   if (tag === source) throw new ReviewSetupError(`${tag} is the key source: there is nothing to review`);
   if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
-  const scope = opts.namespaces?.length ? opts.namespaces : app.namespaces;
+  const scope = opts.namespaces?.length ? [...new Set(opts.namespaces)] : app.namespaces;
   for (const ns of scope) if (!app.namespaces.includes(ns)) throw new ReviewSetupError(`${ns} is not a namespace of the key source`);
   const lock = readReviewLock(app);
   const errors = [];
@@ -759,8 +759,9 @@ function review(app, rest) {
     else if (sub === "approve" && (f === "--ns" || f === "--by")) {
       const v = flags[++i];
       if (!v || v.startsWith("--")) return bad(`${f} needs a value`);
-      if (f === "--ns") namespaces.push(v);
-      else if (by !== void 0) return bad("--by given twice");
+      if (f === "--ns") {
+        if (!namespaces.includes(v)) namespaces.push(v);
+      } else if (by !== void 0) return bad("--by given twice");
       else by = v;
     } else return bad(`unknown option ${f}`);
   }
@@ -772,9 +773,13 @@ function review(app, rest) {
         console.log(JSON.stringify({ schemaVersion: "1.0", kind: "universal-i18n.review-brief", locale: tag, keySource: app.rawRegistry.keySource, reviewed: st.reviewed, tasks: st.tasks, obsolete: st.obsolete }, null, 2));
       } else {
         console.log(`${tag}: ${st.tasks.length} key(s) to translate or review, ${st.reviewed} reviewed`);
-        for (const t of st.tasks) console.log(`- ${t.ns}.${t.key} (${t.reason}${t.critical ? ", critical" : ""})${t.placeholders.length ? ` keep {${t.placeholders.join("} {")}}` : ""}
-    source: ${Object.values(t.source).join(" | ")}${t.current ? `
-    now:    ${Object.values(t.current).join(" | ")}` : ""}`);
+        const forms = (f) => Object.entries(f).map(([k, v]) => `${k}: ${v}`).join(" | ");
+        for (const t of st.tasks) {
+          const why = [t.reason, ...t.reason === "missing" && t.sourceChanged ? ["source changed since review"] : [], ...t.critical ? ["critical"] : []].join(", ");
+          console.log(`- ${t.ns}.${t.key} (${why})${t.placeholders.length ? ` keep {${t.placeholders.join("} {")}}` : ""}
+    source: ${forms(t.source)}${t.current ? `
+    now:    ${forms(t.current)}` : ""}`);
+        }
         if (st.obsolete.length) console.log(`obsolete review records: ${st.obsolete.join(", ")}`);
       }
       return 0;

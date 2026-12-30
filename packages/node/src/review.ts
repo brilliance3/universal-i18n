@@ -23,6 +23,8 @@ export type ReviewTask = {
   ns: string;
   key: string;
   reason: ReviewReason;
+  /** The source changed since this key was approved (also when reason is missing: the remaining forms are stale). */
+  sourceChanged: boolean;
   critical: boolean;
   /** The source forms (a plural key has several). */
   source: Record<string, string>;
@@ -140,7 +142,7 @@ export function reviewState(app: LoadedApp, tag: string, lock: ReviewLock = read
       else if (!rec) reason = 'never-reviewed';
       else if (rec.source !== digest(forms)) reason = 'source-changed';
       else if (rec.text !== digest(current!)) reason = 'edited';
-      if (reason) tasks.push({ ns, key, reason, critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(' '), style).filter((p) => p !== 'count') });
+      if (reason) tasks.push({ ns, key, reason, sourceChanged: !!rec && rec.source !== digest(forms), critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(' '), style).filter((p) => p !== 'count') });
       else reviewed++;
     }
   }
@@ -193,7 +195,7 @@ export function approveReview(app: LoadedApp, tag: string, opts: { namespaces?: 
   const source = app.rawRegistry.keySource;
   if (tag === source) throw new ReviewSetupError(`${tag} is the key source: there is nothing to review`);
   if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
-  const scope = opts.namespaces?.length ? opts.namespaces : app.namespaces;
+  const scope = opts.namespaces?.length ? [...new Set(opts.namespaces)] : app.namespaces;
   for (const ns of scope) if (!app.namespaces.includes(ns)) throw new ReviewSetupError(`${ns} is not a namespace of the key source`);
   const lock = readReviewLock(app);
   const errors: string[] = [];

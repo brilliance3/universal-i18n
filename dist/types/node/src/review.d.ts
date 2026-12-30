@@ -21,6 +21,8 @@ export type ReviewTask = {
     ns: string;
     key: string;
     reason: ReviewReason;
+    /** The source changed since this key was approved (also when reason is missing: the remaining forms are stale). */
+    sourceChanged: boolean;
     critical: boolean;
     /** The source forms (a plural key has several). */
     source: Record<string, string>;

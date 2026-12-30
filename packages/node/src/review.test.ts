@@ -149,11 +149,13 @@ describe('review lock (I18-03)', () => {
     expect(briefSchema(b), JSON.stringify(briefSchema.errors)).toBe(true);
     expect(b).toMatchObject({ schemaVersion: '1.0', kind: 'universal-i18n.review-brief', locale: 'en', keySource: 'ko' });
     expect(b.tasks).toEqual([
-      { ns: 'legal', key: 'privacy', reason: 'missing', critical: true, source: { privacy: '개인정보' }, current: null, placeholders: [] },
-      { ns: 'legal', key: 'terms', reason: 'source-changed', critical: true, source: { terms: '이용약관' }, current: { terms: 'Terms' }, placeholders: [] },
+      { ns: 'legal', key: 'privacy', reason: 'missing', sourceChanged: false, critical: true, source: { privacy: '개인정보' }, current: null, placeholders: [] },
+      { ns: 'legal', key: 'terms', reason: 'source-changed', sourceChanged: true, critical: true, source: { terms: '이용약관' }, current: { terms: 'Terms' }, placeholders: [] },
     ]);
     const human = run(['review', 'brief', 'en'], root);
     expect(human.stdout).toContain('legal.terms (source-changed, critical)');
+    expect(human.stdout).toContain('source: terms: 이용약관');
+    expect(human.stdout).toContain('now:    terms: Terms');
   });
 
   it('brief works for a draft language too; approve says the registry still decides the status', () => {
@@ -276,6 +278,20 @@ describe('review lock (I18-03)', () => {
       run(['review', 'approve', 'en'], root);
       expect(Object.keys(lock().locales.en.legal).sort()).toEqual(['__proto__x', 'constructor', 'terms']);
     });
+
+    it('a missing plural form of a key whose source also changed says both', () => {
+      const { root, write } = app();
+      run(['review', 'approve', 'en'], root);
+      write('locales/catalogs/ko/game.json', { ...KO.game, item_other: '아이템 {count}개' });
+      write('locales/catalogs/en/game.json', { start: 'Start', score: 'Score {n}', item_other: '{count} items' });
+      const t = JSON.parse(run(['review', 'brief', 'en', '--json'], root).stdout).tasks.find((x: { key: string }) => x.key === 'item');
+      expect(t).toMatchObject({ reason: 'missing', sourceChanged: true });
+      expect(run(['review', 'brief', 'en'], root).stdout).toContain('game.item (missing, source changed since review)');
+    });
+
+    it('a repeated --ns is counted once', () => {
+      const { root } = app();
+      expect(run(['review', 'approve', 'en', '--ns', 'legal', '--ns', 'legal'], root).stdout).toContain('approved 1 key(s) of en (legal)');
+    });
   });
 });
-

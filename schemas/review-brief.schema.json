@@ -5,31 +5,105 @@
   "description": "What a language needs before its text can be called reviewed. reason: missing (a key or plural form is absent), source-changed, edited (the approved translation changed), never-reviewed.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "kind", "locale", "keySource", "reviewed", "tasks", "obsolete"],
+  "required": [
+    "schemaVersion",
+    "kind",
+    "locale",
+    "keySource",
+    "reviewed",
+    "tasks",
+    "obsolete"
+  ],
   "properties": {
-    "schemaVersion": { "const": "1.0" },
-    "kind": { "const": "universal-i18n.review-brief" },
-    "locale": { "type": "string" },
-    "keySource": { "type": "string" },
-    "reviewed": { "type": "integer", "minimum": 0 },
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "universal-i18n.review-brief"
+    },
+    "locale": {
+      "type": "string"
+    },
+    "keySource": {
+      "type": "string"
+    },
+    "reviewed": {
+      "type": "integer",
+      "minimum": 0
+    },
     "tasks": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["ns", "key", "reason", "critical", "source", "current", "placeholders"],
+        "required": [
+          "ns",
+          "key",
+          "reason",
+          "sourceChanged",
+          "critical",
+          "source",
+          "current",
+          "placeholders"
+        ],
         "properties": {
-          "ns": { "type": "string" },
-          "key": { "type": "string" },
-          "reason": { "enum": ["missing", "source-changed", "edited", "never-reviewed"] },
-          "critical": { "type": "boolean" },
-          "source": { "$ref": "#/$defs/forms" },
-          "current": { "oneOf": [{ "$ref": "#/$defs/forms" }, { "type": "null" }] },
-          "placeholders": { "type": "array", "items": { "type": "string" } }
+          "ns": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "missing",
+              "source-changed",
+              "edited",
+              "never-reviewed"
+            ]
+          },
+          "sourceChanged": {
+            "description": "The source changed since this key was approved; with reason missing, the remaining forms are stale too.",
+            "type": "boolean"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/$defs/forms"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/forms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
     },
-    "obsolete": { "description": "Review records for keys no longer in the source (namespace.key).", "type": "array", "items": { "type": "string" } }
+    "obsolete": {
+      "description": "Review records for keys no longer in the source (namespace.key).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   },
-  "$defs": { "forms": { "type": "object", "additionalProperties": { "type": "string" } } }
+  "$defs": {
+    "forms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
 }

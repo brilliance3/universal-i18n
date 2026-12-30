@@ -22,7 +22,7 @@ import {
   stripComments,
   supportedLocales,
   validateOptions
-} from "./chunk-XLZUFZFP.js";
+} from "./chunk-RCXN3K3W.js";
 import "./chunk-XSPXN2O3.js";
 
 // packages/node/src/fs-pack-files.ts

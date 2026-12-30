@@ -117,7 +117,9 @@ function review(app: LoadedApp, rest: string[]): number {
     else if (sub === 'approve' && (f === '--ns' || f === '--by')) {
       const v = flags[++i];
       if (!v || v.startsWith('--')) return bad(`${f} needs a value`);
-      if (f === '--ns') namespaces.push(v);
+      if (f === '--ns') {
+        if (!namespaces.includes(v)) namespaces.push(v);
+      }
       else if (by !== undefined) return bad('--by given twice');
       else by = v;
     } else return bad(`unknown option ${f}`);
@@ -130,7 +132,11 @@ function review(app: LoadedApp, rest: string[]): number {
         console.log(JSON.stringify({ schemaVersion: '1.0', kind: 'universal-i18n.review-brief', locale: tag, keySource: app.rawRegistry.keySource, reviewed: st.reviewed, tasks: st.tasks, obsolete: st.obsolete }, null, 2));
       } else {
         console.log(`${tag}: ${st.tasks.length} key(s) to translate or review, ${st.reviewed} reviewed`);
-        for (const t of st.tasks) console.log(`- ${t.ns}.${t.key} (${t.reason}${t.critical ? ', critical' : ''})${t.placeholders.length ? ` keep {${t.placeholders.join('} {')}}` : ''}\n    source: ${Object.values(t.source).join(' | ')}${t.current ? `\n    now:    ${Object.values(t.current).join(' | ')}` : ''}`);
+        const forms = (f: Record<string, string>) => Object.entries(f).map(([k, v]) => `${k}: ${v}`).join(' | ');
+        for (const t of st.tasks) {
+          const why = [t.reason, ...(t.reason === 'missing' && t.sourceChanged ? ['source changed since review'] : []), ...(t.critical ? ['critical'] : [])].join(', ');
+          console.log(`- ${t.ns}.${t.key} (${why})${t.placeholders.length ? ` keep {${t.placeholders.join('} {')}}` : ''}\n    source: ${forms(t.source)}${t.current ? `\n    now:    ${forms(t.current)}` : ''}`);
+        }
         if (st.obsolete.length) console.log(`obsolete review records: ${st.obsolete.join(', ')}`);
       }
       return 0;
