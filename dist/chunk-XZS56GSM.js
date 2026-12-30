@@ -8,7 +8,7 @@ import {
   createRegistry,
   flattenTree,
   languageFacts
-} from "./chunk-XSPXN2O3.js";
+} from "./chunk-E7VWDR3X.js";
 
 // packages/node/src/config.ts
 import { existsSync, readdirSync, readFileSync } from "fs";
@@ -180,14 +180,14 @@ function runCheck(app, opts = {}) {
         else {
           const a2 = analyzeNamespace(entry.tag, ns, src, {}, vopts);
           total += a2.total;
-          missing += a2.missing.length;
+          missing += a2.missingKeys;
         }
         continue;
       }
       const a = analyzeNamespace(entry.tag, ns, src, tgt, vopts);
       errors.push(...a.errors);
-      total += a.total;
-      missing += a.missing.length;
+      total += analyzeNamespace(source, ns, src, src, vopts).total;
+      missing += a.total ? a.missingKeys : analyzeNamespace(source, ns, src, src, vopts).total;
       if (shipped) errors.push(...a.missing);
     }
     if (!shipped) notes.push(`${entry.tag} (${entry.status}): ${total ? Math.round((total - missing) / total * 100) : 0}% translated \u2014 not offered until it is complete and active`);
@@ -512,16 +512,16 @@ function localeCoverage(app) {
     let problems = 0;
     for (const ns of app.namespaces) {
       const src = app.readNs(source, ns) ?? {};
-      if (entry.tag === source) {
-        keys += analyzeNamespace(source, ns, src, src, vopts).total;
-        continue;
-      }
+      const nsKeys = analyzeNamespace(source, ns, src, src, vopts).total;
+      keys += nsKeys;
+      if (entry.tag === source) continue;
       const tgt = files.includes(ns) ? app.readNs(entry.tag, ns) : void 0;
-      const a = analyzeNamespace(entry.tag, ns, src, tgt ?? {}, vopts);
-      keys += a.total;
-      missing += a.missing.length;
-      if (critical.has(ns)) criticalMissing += a.missing.length;
-      if (tgt) problems += a.errors.length;
+      const usable = !!tgt && typeof tgt === "object" && !Array.isArray(tgt);
+      const a = analyzeNamespace(entry.tag, ns, src, usable ? tgt : {}, vopts);
+      missing += a.missingKeys;
+      if (critical.has(ns)) criticalMissing += a.missingKeys;
+      if (usable) problems += a.errors.length;
+      else if (tgt !== void 0) problems += 1;
     }
     return {
       tag: entry.tag,
@@ -537,19 +537,36 @@ function localeCoverage(app) {
     };
   });
 }
-function gitState(dir) {
-  const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1e4 }).trim();
+function git(cwd, args) {
+  const env = { ...process.env };
+  for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[k];
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1e4 }).trim();
+}
+function gitState(app) {
+  const cwd = app.root;
   try {
-    const commit = git(["rev-parse", "HEAD"]);
+    const commit = git(cwd, ["rev-parse", "HEAD"]);
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return { commit: null, dirty: null };
+    git(cwd, ["ls-files", "--error-unmatch", "--", app.path(app.config.registry)]);
     let dirty = null;
     try {
-      dirty = git(["status", "--porcelain", "--", "."]) !== "";
+      const g = app.config.generated ?? {};
+      const paths = [app.root, app.path(app.config.registry), app.catalogDir, ...Object.values(g).filter((v) => typeof v === "string").map(app.path)];
+      if (app.config.nativeStrings) paths.push(app.path(app.config.nativeStrings.dir));
+      dirty = git(cwd, ["status", "--porcelain", "--", ...new Set(paths)]) !== "";
     } catch {
       dirty = null;
     }
-    return { commit: /^[0-9a-f]{40,64}$/.test(commit) ? commit : null, dirty };
+    return { commit, dirty };
   } catch {
     return { commit: null, dirty: null };
+  }
+}
+function versionOrNull() {
+  try {
+    return toolVersion();
+  } catch {
+    return null;
   }
 }
 function finish(body, now) {
@@ -563,18 +580,20 @@ function checkReport(app, opts = {}) {
   const { errors, notes } = runCheck(app, { release });
   const reg = app.registry.locales;
   const tags = (f) => reg.filter(f).map((l) => l.tag);
-  const git = gitState(app.root);
+  const git2 = gitState(app);
+  const version = versionOrNull();
   const limitations = [RUNTIME_NOTE];
-  if (git.commit === null) limitations.push("not a git checkout (or git unavailable): no commit recorded");
-  else if (git.dirty) limitations.push("uncommitted changes: the report does not describe targetCommit exactly");
-  else if (git.dirty === null) limitations.push("could not tell whether the checkout has uncommitted changes");
+  if (version === null) limitations.push("the installed package has no package.json: version unknown");
+  if (git2.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
+  else if (git2.dirty) limitations.push("uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly");
+  else if (git2.dirty === null) limitations.push("could not tell whether the checkout has uncommitted changes");
   return finish(
     {
       schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
       kind: "universal-i18n.check",
-      producer: { toolId: "universal-i18n", version: toolVersion() },
-      targetCommit: git.commit,
-      worktreeDirty: git.dirty,
+      producer: { toolId: "universal-i18n", version: version ?? "unknown" },
+      targetCommit: git2.commit,
+      worktreeDirty: git2.dirty,
       mode: "actual",
       release,
       status: errors.length ? "fail" : "pass",
@@ -596,11 +615,12 @@ function checkReport(app, opts = {}) {
   );
 }
 function checkErrorReport(message, opts = {}) {
+  const version = versionOrNull();
   return finish(
     {
       schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
       kind: "universal-i18n.check",
-      producer: { toolId: "universal-i18n", version: toolVersion() },
+      producer: { toolId: "universal-i18n", version: version ?? "unknown" },
       targetCommit: null,
       worktreeDirty: null,
       mode: "actual",
@@ -612,7 +632,7 @@ function checkErrorReport(message, opts = {}) {
       coverage: [],
       critical: [],
       runtime: RUNTIME,
-      limitations: [RUNTIME_NOTE, "the config could not be read: nothing was checked"]
+      limitations: [RUNTIME_NOTE, "the config or a file it names could not be read: nothing was checked", ...version === null ? ["the installed package has no package.json: version unknown"] : []]
     },
     opts.now ?? /* @__PURE__ */ new Date()
   );
@@ -625,9 +645,15 @@ var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | gen
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
-    console.log(toolVersion());
-    return 0;
+    try {
+      console.log(toolVersion());
+      return 0;
+    } catch (e) {
+      console.error(e.message);
+      return 2;
+    }
   }
+  const relativeTo = (m) => m.split(`${resolve2(cwd)}/`).join("");
   const opt = (name) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : void 0;
@@ -665,7 +691,7 @@ function main(argv, cwd = process.cwd()) {
     app = loadApp(resolve2(cwd, configPath));
   } catch (e) {
     console.error(`universal-i18n: ${e.message}`);
-    if (json) console.log(JSON.stringify(checkErrorReport(`${configPath}: ${e.message}`, { release: rest.includes("--release") }), null, 2));
+    if (json) console.log(JSON.stringify(checkErrorReport(relativeTo(e.message), { release: rest.includes("--release") }), null, 2));
     console.error(USAGE);
     return 2;
   }
@@ -682,7 +708,14 @@ function main(argv, cwd = process.cwd()) {
   if (cmd === "check") {
     const release = rest.includes("--release");
     if (json) {
-      const report = checkReport(app, { release });
+      let report;
+      try {
+        report = checkReport(app, { release });
+      } catch (e) {
+        console.error(`universal-i18n: ${e.message}`);
+        console.log(JSON.stringify(checkErrorReport(relativeTo(e.message), { release }), null, 2));
+        return 2;
+      }
       console.log(JSON.stringify(report, null, 2));
       return report.status === "pass" ? 0 : 1;
     }

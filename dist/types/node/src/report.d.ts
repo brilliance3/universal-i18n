@@ -19,6 +19,7 @@ export type LocaleCoverage = {
 export type CheckReport = {
     schemaVersion: typeof CHECK_REPORT_SCHEMA_VERSION;
     kind: 'universal-i18n.check';
+    /** version is "unknown" only when the installed files have no package.json (also in limitations). */
     producer: {
         toolId: 'universal-i18n';
         version: string;

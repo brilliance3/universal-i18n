@@ -8,7 +8,14 @@ Added (BADS master spec I18-01, I18-02 and I18-06; BADS-Orchestrator INTEGRATION
 
 - `universal-i18n --version` prints the installed version (read from the package's own package.json, so npm and pnpm installs agree; `check:consumer` checks both).
 - `check --json`: one report on stdout, schema `schemas/check-report.schema.json` (now in the package). Same errors and exit codes as `check`; a config error answers with `status: "error"` and exit 2. Adds registered / shipped / remote / planned / disabled languages, per-language coverage (`keys`, `translated`, `missing`, `criticalMissing`, `problems`), `targetCommit` and `worktreeDirty` (null outside git, never guessed), `runtime: {screens, devices}` always `not-run`, and a time-independent `contentDigest`.
-- Node API: `checkReport`, `localeCoverage`, `toolVersion`.
+- `targetCommit` is set only when the registry is tracked in that checkout (an enclosing repo that ignores the app is not the app's commit). `worktreeDirty` covers the app folder, registry, catalogs, generated files and native strings, even outside the app folder. `GIT_DIR`-style variables from the caller are ignored.
+- A catalog that is not JSON gives `status: "error"` with exit 2 in `--json` mode (still one JSON document). Error paths are relative, so the digest does not depend on the checkout path.
+- The schema is importable: `universal-i18n/schemas/check-report.schema.json`.
+- Node API: `checkReport`, `checkErrorReport`, `localeCoverage`, `toolVersion`, `CHECK_REPORT_SCHEMA_VERSION`, types `CheckReport` and `LocaleCoverage`; `analyzeNamespace` also returns `missingKeys` (keys lacking any form, each plural group once).
+
+Fixed:
+
+- The coverage note of a planned language counted each missing plural form as a key, so a language with many plural forms (Arabic: 6) could show a wrong or negative percentage. It now counts keys.
 
 Unchanged: `check` without `--json` prints the same lines (the Orchestrator reads `i18n check passed`), and `audit --json`.
 

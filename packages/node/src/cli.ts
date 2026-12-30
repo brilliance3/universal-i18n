@@ -21,9 +21,16 @@ const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | g
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
   if (cmd === '--version') {
-    console.log(toolVersion());
-    return 0;
+    try {
+      console.log(toolVersion());
+      return 0;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 2;
+    }
   }
+  // Paths in error messages relative to where the command ran, so a report does not depend on the checkout path.
+  const relativeTo = (m: string) => m.split(`${resolve(cwd)}/`).join('');
   const opt = (name: string) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : undefined;
@@ -62,7 +69,7 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     app = loadApp(resolve(cwd, configPath));
   } catch (e) {
     console.error(`universal-i18n: ${(e as Error).message}`);
-    if (json) console.log(JSON.stringify(checkErrorReport(`${configPath}: ${(e as Error).message}`, { release: rest.includes('--release') }), null, 2));
+    if (json) console.log(JSON.stringify(checkErrorReport(relativeTo((e as Error).message), { release: rest.includes('--release') }), null, 2));
     console.error(USAGE);
     return 2;
   }
@@ -80,7 +87,15 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     const release = rest.includes('--release');
     if (json) {
       // One JSON document on stdout, nothing else; the exit code is the same as without --json.
-      const report = checkReport(app, { release });
+      let report;
+      try {
+        report = checkReport(app, { release });
+      } catch (e) {
+        // A catalog that is not JSON: still one JSON document, as a config error (exit 2).
+        console.error(`universal-i18n: ${(e as Error).message}`);
+        console.log(JSON.stringify(checkErrorReport(relativeTo((e as Error).message), { release }), null, 2));
+        return 2;
+      }
       console.log(JSON.stringify(report, null, 2));
       return report.status === 'pass' ? 0 : 1;
     }

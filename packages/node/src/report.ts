@@ -29,6 +29,7 @@ export type LocaleCoverage = {
 export type CheckReport = {
   schemaVersion: typeof CHECK_REPORT_SCHEMA_VERSION;
   kind: 'universal-i18n.check';
+  /** version is "unknown" only when the installed files have no package.json (also in limitations). */
   producer: { toolId: 'universal-i18n'; version: string };
   targetCommit: string | null;
   worktreeDirty: boolean | null;
@@ -76,16 +77,17 @@ export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
     let problems = 0;
     for (const ns of app.namespaces) {
       const src = app.readNs(source, ns) ?? {};
-      if (entry.tag === source) {
-        keys += analyzeNamespace(source, ns, src, src, vopts).total;
-        continue;
-      }
-      const tgt = files.includes(ns) ? app.readNs(entry.tag, ns) : undefined;
-      const a = analyzeNamespace(entry.tag, ns, src, tgt ?? {}, vopts);
-      keys += a.total;
-      missing += a.missing.length;
-      if (critical.has(ns)) criticalMissing += a.missing.length;
-      if (tgt) problems += a.errors.length;
+      // Keys always come from the source, so every language has the same denominator.
+      const nsKeys = analyzeNamespace(source, ns, src, src, vopts).total;
+      keys += nsKeys;
+      if (entry.tag === source) continue;
+      const tgt: unknown = files.includes(ns) ? app.readNs(entry.tag, ns) : undefined;
+      const usable = !!tgt && typeof tgt === 'object' && !Array.isArray(tgt);
+      const a = analyzeNamespace(entry.tag, ns, src, usable ? tgt : {}, vopts);
+      missing += a.missingKeys;
+      if (critical.has(ns)) criticalMissing += a.missingKeys;
+      if (usable) problems += a.errors.length;
+      else if (tgt !== undefined) problems += 1;
     }
     return {
       tag: entry.tag,
@@ -102,20 +104,44 @@ export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
   });
 }
 
-/** git HEAD and dirty state of the checkout holding `dir`; null when it is not one or git is unavailable. */
-function gitState(dir: string): { commit: string | null; dirty: boolean | null } {
-  const git = (args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }).trim();
+/** git without GIT_DIR and friends from the caller's environment (a hook of another repo must not decide). */
+function git(cwd: string, args: string[]): string {
+  const env = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) delete env[k];
+  return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }).trim();
+}
+
+/**
+ * The commit holding the app's files and whether they differ from it. null when unknown: no git, no
+ * checkout, or the registry is not tracked there (an enclosing repo that ignores the app is not its commit).
+ */
+function gitState(app: LoadedApp): { commit: string | null; dirty: boolean | null } {
+  const cwd = app.root;
   try {
-    const commit = git(['rev-parse', 'HEAD']);
+    const commit = git(cwd, ['rev-parse', 'HEAD']);
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return { commit: null, dirty: null };
+    git(cwd, ['ls-files', '--error-unmatch', '--', app.path(app.config.registry)]);
     let dirty: boolean | null = null;
     try {
-      dirty = git(['status', '--porcelain', '--', '.']) !== '';
+      const g = app.config.generated ?? {};
+      const paths = [app.root, app.path(app.config.registry), app.catalogDir, ...Object.values(g).filter((v): v is string => typeof v === 'string').map(app.path)];
+      if (app.config.nativeStrings) paths.push(app.path(app.config.nativeStrings.dir));
+      dirty = git(cwd, ['status', '--porcelain', '--', ...new Set(paths)]) !== '';
     } catch {
       dirty = null;
     }
-    return { commit: /^[0-9a-f]{40,64}$/.test(commit) ? commit : null, dirty };
+    return { commit, dirty };
   } catch {
     return { commit: null, dirty: null };
+  }
+}
+
+/** toolVersion, or null when the installed files have no package.json (reported, never invented). */
+function versionOrNull(): string | null {
+  try {
+    return toolVersion();
+  } catch {
+    return null;
   }
 }
 
@@ -133,16 +159,18 @@ export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Dat
   const { errors, notes } = runCheck(app, { release });
   const reg = app.registry.locales;
   const tags = (f: (l: (typeof reg)[number]) => boolean) => reg.filter(f).map((l) => l.tag);
-  const git = gitState(app.root);
+  const git = gitState(app);
+  const version = versionOrNull();
   const limitations = [RUNTIME_NOTE];
-  if (git.commit === null) limitations.push('not a git checkout (or git unavailable): no commit recorded');
-  else if (git.dirty) limitations.push('uncommitted changes: the report does not describe targetCommit exactly');
+  if (version === null) limitations.push('the installed package has no package.json: version unknown');
+  if (git.commit === null) limitations.push('not a git checkout holding the registry (or git unavailable): no commit recorded');
+  else if (git.dirty) limitations.push('uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly');
   else if (git.dirty === null) limitations.push('could not tell whether the checkout has uncommitted changes');
   return finish(
     {
       schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
       kind: 'universal-i18n.check',
-      producer: { toolId: 'universal-i18n', version: toolVersion() },
+      producer: { toolId: 'universal-i18n', version: version ?? 'unknown' },
       targetCommit: git.commit,
       worktreeDirty: git.dirty,
       mode: 'actual',
@@ -168,11 +196,12 @@ export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Dat
 
 /** The report for a config that could not be read (exit 2). */
 export function checkErrorReport(message: string, opts: { release?: boolean; now?: Date } = {}): CheckReport {
+  const version = versionOrNull();
   return finish(
     {
       schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
       kind: 'universal-i18n.check',
-      producer: { toolId: 'universal-i18n', version: toolVersion() },
+      producer: { toolId: 'universal-i18n', version: version ?? 'unknown' },
       targetCommit: null,
       worktreeDirty: null,
       mode: 'actual',
@@ -184,7 +213,7 @@ export function checkErrorReport(message: string, opts: { release?: boolean; now
       coverage: [],
       critical: [],
       runtime: RUNTIME,
-      limitations: [RUNTIME_NOTE, 'the config could not be read: nothing was checked'],
+      limitations: [RUNTIME_NOTE, 'the config or a file it names could not be read: nothing was checked', ...(version === null ? ['the installed package has no package.json: version unknown'] : [])],
     },
     opts.now ?? new Date(),
   );

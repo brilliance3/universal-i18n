@@ -52,7 +52,8 @@
     "./node": {
       "types": "./dist/types/node/src/index.d.ts",
       "import": "./dist/node.js"
-    }
+    },
+    "./schemas/*": "./schemas/*"
   },
   "bin": {
     "universal-i18n": "./dist/cli.js"

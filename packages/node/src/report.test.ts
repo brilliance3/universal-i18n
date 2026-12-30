@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Ajv2020 from 'ajv/dist/2020';
 import { main } from './cli';
@@ -114,7 +114,10 @@ describe('check --json', () => {
   });
 
   it('outside a git checkout the commit is null, never invented', () => {
-    const j = JSON.parse(run(['check', '--json'], app()).stdout);
+    const root = app();
+    process.env.GIT_CEILING_DIRECTORIES = dirname(root);
+    const j = JSON.parse(run(['check', '--json'], root).stdout);
+    delete process.env.GIT_CEILING_DIRECTORIES;
     expect(j.targetCommit).toBeNull();
     expect(j.worktreeDirty).toBeNull();
     expect(j.limitations.join(' ')).toContain('not a git checkout');
@@ -139,5 +142,90 @@ describe('check --json', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('note: ja (planned): 25% translated');
     expect(r.stdout).toContain('i18n check passed: 3 shipped languages × 2 namespaces, registry 4 languages');
+  });
+});
+
+const gitIn = (root: string, ...a: string[]) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+const commitAll = (root: string) => {
+  gitIn(root, 'init', '-q');
+  gitIn(root, 'add', '.');
+  gitIn(root, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'fixture');
+};
+const writeJson = (root: string, rel: string, data: unknown) => {
+  mkdirSync(join(root, rel, '..'), { recursive: true });
+  writeFileSync(join(root, rel), JSON.stringify(data));
+};
+
+describe('check --json: review findings', () => {
+  it('a missing plural key counts once, so coverage never goes negative (Arabic has 6 plural forms)', () => {
+    const root = app();
+    writeJson(root, 'locales/catalogs/ko/game.json', { start: '시작', score: '점수 {n}', item_other: '{count}개' });
+    writeJson(root, 'locales/catalogs/en/game.json', { start: 'Start', score: 'Score {n}', item_one: '{count} item', item_other: '{count} items' });
+    const r = run(['check', '--json'], root);
+    const j = JSON.parse(r.stdout);
+    expect(validate(j), JSON.stringify(validate.errors)).toBe(true);
+    const ar = j.coverage.find((c: { tag: string }) => c.tag === 'ar');
+    expect(ar).toMatchObject({ keys: 5, translated: 4, missing: 1 });
+    expect(j.errors.filter((e: string) => e.startsWith('ar/game: missing plural item_')).length).toBe(6);
+    expect(j.notes).toEqual(['ja (planned): 20% translated — not offered until it is complete and active']);
+  });
+
+  it('a namespace file that is not an object: same key count as other languages, one problem', () => {
+    const root = app();
+    writeFileSync(join(root, 'locales/catalogs/ar/game.json'), '["x"]');
+    const j = JSON.parse(run(['check', '--json'], root).stdout);
+    expect(j.coverage.find((c: { tag: string }) => c.tag === 'ar')).toMatchObject({ keys: 4, missing: 2, problems: 1 });
+  });
+
+  it('a catalog that is not JSON still gives one JSON document, as an error with exit 2', () => {
+    const root = app();
+    writeFileSync(join(root, 'locales/catalogs/ar/game.json'), '{not json');
+    const r = run(['check', '--json'], root);
+    expect(r.code).toBe(2);
+    const j = JSON.parse(r.stdout);
+    expect(validate(j), JSON.stringify(validate.errors)).toBe(true);
+    expect(j.status).toBe('error');
+  });
+
+  it('an enclosing repo that ignores the app is not the app\'s commit', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ui18n-parent-'));
+    writeFileSync(join(repo, '.gitignore'), 'app/\n');
+    commitAll(repo);
+    cpSync(app(), join(repo, 'app'), { recursive: true });
+    const j = JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout);
+    expect(j.targetCommit).toBeNull();
+    expect(j.worktreeDirty).toBeNull();
+  });
+
+  it('an edited registry or catalog outside the app folder makes the report dirty', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ui18n-shared-'));
+    cpSync(join(app(), 'locales'), join(repo, 'shared'), { recursive: true });
+    writeJson(repo, 'app/universal-i18n.config.json', { registry: '../shared/registry.json', catalogs: '../shared/catalogs', critical: ['legal'] });
+    commitAll(repo);
+    expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(false);
+    writeJson(repo, 'shared/catalogs/en/game.json', { start: 'Go', score: 'Score {n}' });
+    expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(true);
+  });
+
+  it('GIT_DIR from the caller does not pick the commit', () => {
+    const root = app();
+    process.env.GIT_CEILING_DIRECTORIES = dirname(root);
+    process.env.GIT_DIR = join(ROOT, '.git');
+    const j = JSON.parse(run(['check', '--json'], root).stdout);
+    delete process.env.GIT_DIR;
+    delete process.env.GIT_CEILING_DIRECTORIES;
+    expect(j.targetCommit).toBeNull();
+  });
+
+  it('an error report does not depend on where the app is checked out', () => {
+    const digest = () => {
+      const root = mkdtempSync(join(tmpdir(), 'ui18n-err-'));
+      writeJson(root, 'universal-i18n.config.json', { registry: 'nope.json', catalogs: 'c' });
+      const j = JSON.parse(run(['check', '--json'], root).stdout);
+      expect(j.errors[0]).toContain('nope.json');
+      expect(j.errors[0]).not.toContain(root);
+      return j.contentDigest;
+    };
+    expect(digest()).toBe(digest());
   });
 });
