@@ -186,4 +186,96 @@ describe('review lock (I18-03)', () => {
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('reviewLock');
   });
+
+  describe('review findings', () => {
+    /** sentence keys with spaces; ru needs one/few/many/other. */
+    function sentenceApp() {
+      const root = mkdtempSync(join(tmpdir(), 'ui18n-review-s-'));
+      const w = (rel: string, data: unknown) => {
+        mkdirSync(join(root, rel, '..'), { recursive: true });
+        writeFileSync(join(root, rel), typeof data === 'string' ? data : JSON.stringify(data));
+      };
+      w('universal-i18n.config.json', { registry: 'r.json', catalogs: 'c', sentenceKeys: true, reviewLock: 'review.lock.json' });
+      w('r.json', { keySource: 'en', translationSource: 'en', fallbacks: ['en'], locales: [
+        { tag: 'en', tier: 'bundled', status: 'active', reviewStatus: 'source', packVersion: 0, features: feat },
+        { tag: 'ru', tier: 'bundled', status: 'planned', reviewStatus: 'reviewed', packVersion: 0, features: feat },
+      ] });
+      w('c/en/common.json', { 'Hello world': 'Hello world', 'You have {count} new messages_one': 'One message', 'You have {count} new messages_other': '{count} messages' });
+      w('c/ru/common.json', { 'Hello world': 'Привет', 'You have {count} new messages_one': '{count} сообщение', 'You have {count} new messages_other': '{count} сообщений' });
+      return { root, w, lock: () => JSON.parse(readFileSync(join(root, 'review.lock.json'), 'utf8')) };
+    }
+
+    it('a key with spaces that lacks plural forms is not approved and stays missing', () => {
+      const { root, lock } = sentenceApp();
+      expect(run(['review', 'approve', 'ru'], root).stdout).toContain('approved 1 key(s) of ru');
+      expect(lock().locales.ru.common['You have {count} new messages']).toBeUndefined();
+      const b = JSON.parse(run(['review', 'brief', 'ru', '--json'], root).stdout);
+      expect(b.tasks.map((t: { key: string; reason: string }) => `${t.key}:${t.reason}`)).toEqual(['You have {count} new messages:missing']);
+    });
+
+    it('an approved translation deleted later is missing, and check does not crash', () => {
+      const { root, w } = sentenceApp();
+      run(['review', 'approve', 'ru'], root);
+      w('c/ru/common.json', { 'You have {count} new messages_one': 'x' });
+      const r = run(['check', '--release'], root);
+      expect(r.stderr).not.toContain('TypeError');
+      expect([0, 1]).toContain(r.code);
+      expect(JSON.parse(run(['review', 'brief', 'ru', '--json'], root).stdout).tasks[0]).toMatchObject({ key: 'Hello world', reason: 'missing' });
+    });
+
+    it.each([
+      ['locales is an array', { schemaVersion: 1, keySource: 'ko', locales: [] }],
+      ['a language is not an object', { schemaVersion: 1, keySource: 'ko', locales: { en: 5 } }],
+      ['a namespace is not an object', { schemaVersion: 1, keySource: 'ko', locales: { en: { game: 7 } } }],
+      ['a digest is an array', { schemaVersion: 1, keySource: 'ko', locales: { en: { game: { start: { source: ['sha256:' + 'a'.repeat(64)], text: 'sha256:' + 'a'.repeat(64), approvedAt: '2026-12-30' } } } } }],
+      ['approvedAt is not a date', { schemaVersion: 1, keySource: 'ko', locales: { en: { game: { start: { source: 'sha256:' + 'a'.repeat(64), text: 'sha256:' + 'a'.repeat(64), approvedAt: 'yesterday' } } } } }],
+      ['an unknown field', { schemaVersion: 1, keySource: 'ko', locales: { en: { game: { start: { source: 'sha256:' + 'a'.repeat(64), text: 'sha256:' + 'a'.repeat(64), approvedAt: '2026-12-30', extra: 1 } } } } }],
+      ['by is not a string', { schemaVersion: 1, keySource: 'ko', locales: { en: { game: { start: { source: 'sha256:' + 'a'.repeat(64), text: 'sha256:' + 'a'.repeat(64), approvedAt: '2026-12-30', by: 3 } } } } }],
+    ])('a lock where %s fails check (and the schema agrees)', (_, lock) => {
+      const { root, write } = app();
+      write('locales/review.lock.json', lock);
+      expect(lockSchema(lock)).toBe(false);
+      expect(run(['check'], root).code).toBe(1);
+    });
+
+    it.each([
+      [['review', 'approve', 'en', '--ns']],
+      [['review', 'approve', 'en', '--by', '--ns', 'game']],
+      [['review', 'approve', 'en', '--namespace', 'game']],
+    ])('%j is refused, nothing approved', (argv) => {
+      const { root } = app();
+      expect(run(argv, root).code).toBe(2);
+      expect(() => readFileSync(join(root, 'locales/review.lock.json'))).toThrow();
+    });
+
+    it('--config may come before the subcommand', () => {
+      const { root } = app();
+      expect(run(['review', '--config', 'universal-i18n.config.json', 'brief', 'en'], root).code).toBe(0);
+    });
+
+    it('approve --ns keeps records of other namespaces, even ones the source no longer has', () => {
+      const { root, write, lock } = app();
+      run(['review', 'approve', 'en'], root);
+      const l = lock();
+      l.locales.en.gone = { k: l.locales.en.legal.terms };
+      write('locales/review.lock.json', l);
+      run(['review', 'approve', 'en', '--ns', 'game'], root);
+      expect(lock().locales.en.gone).toEqual(l.locales.en.gone);
+      run(['review', 'approve', 'en'], root);
+      expect(lock().locales.en.gone).toBeUndefined();
+    });
+
+    it('keys named like object members are handled as plain keys', () => {
+      const { root, write, lock } = app();
+      run(['review', 'approve', 'en'], root);
+      write('locales/catalogs/ko/legal.json', { terms: '약관', constructor: '생성', __proto__x: '?' });
+      write('locales/catalogs/en/legal.json', { terms: 'Terms', constructor: 'Make', __proto__x: '?' });
+      write('locales/catalogs/ja/legal.json', { terms: '規約', constructor: '作る', __proto__x: '?' });
+      const b = JSON.parse(run(['review', 'brief', 'en', '--json'], root).stdout);
+      expect(b.tasks.find((t: { key: string }) => t.key === 'constructor').reason).toBe('never-reviewed');
+      run(['review', 'approve', 'en'], root);
+      expect(Object.keys(lock().locales.en.legal).sort()).toEqual(['__proto__x', 'constructor', 'terms']);
+    });
+  });
 });
+

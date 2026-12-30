@@ -8,7 +8,8 @@ import {
   createRegistry,
   flattenTree,
   languageFacts,
-  placeholdersOf
+  placeholdersOf,
+  pluralCategories
 } from "./chunk-XSPXN2O3.js";
 
 // packages/node/src/config.ts
@@ -227,7 +228,7 @@ var base = (k) => k.replace(PLURAL_SUFFIX, "");
 function groups(tree) {
   const out = /* @__PURE__ */ new Map();
   for (const [k, v] of [...flattenTree(tree)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
-    const g = out.get(base(k)) ?? {};
+    const g = out.get(base(k)) ?? bare();
     g[k] = v;
     out.set(base(k), g);
   }
@@ -235,10 +236,23 @@ function groups(tree) {
 }
 var digest = (forms) => `sha256:${createHash("sha256").update(JSON.stringify(Object.entries(forms).sort(([a], [b]) => a < b ? -1 : 1))).digest("hex")}`;
 var usableTree = (t) => t && typeof t === "object" && !Array.isArray(t) ? t : {};
-function missingKeys(app, tag, ns, srcTree) {
-  const a = analyzeNamespace(tag, ns, srcTree, usableTree(app.readNs(tag, ns)), validateOptions(app));
-  return new Set(a.missing.map((m) => base(m.slice(m.lastIndexOf(" ") + 1))));
+function missingKeys(tag, src, tgt) {
+  const categories = pluralCategories(tag);
+  const out = /* @__PURE__ */ new Set();
+  for (const [key, forms] of src) {
+    const have = tgt.get(key);
+    const plural = Object.keys(forms).some((k) => PLURAL_SUFFIX.test(k));
+    const complete = !!have && (plural ? categories.every((c) => Object.hasOwn(have, `${key}_${c}`)) : Object.hasOwn(have, key));
+    if (!complete) out.add(key);
+  }
+  return out;
 }
+var recordOf = (lock, tag, ns, key) => {
+  const l = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : void 0;
+  const n = l && Object.hasOwn(l, ns) ? l[ns] : void 0;
+  return n && Object.hasOwn(n, key) ? n[key] : void 0;
+};
+var bare = () => /* @__PURE__ */ Object.create(null);
 function lockPath(app) {
   const rel = app.config.reviewLock;
   if (!rel) throw new ReviewSetupError('review needs "reviewLock" in the config, e.g. "reviewLock": "locales/review.lock.json"');
@@ -257,21 +271,29 @@ function readReviewLock(app) {
   } catch (e) {
     throw new Error(`${rel}: not JSON (${e.message})`);
   }
+  const obj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const fail = (what) => new Error(`${rel}: ${what}`);
+  if (!obj(raw) || raw.schemaVersion !== 1) throw fail("schemaVersion must be 1");
+  for (const k of Object.keys(raw)) if (!["schemaVersion", "keySource", "locales"].includes(k)) throw fail(`unknown field ${k}`);
+  if (raw.keySource !== app.rawRegistry.keySource) throw fail(`keySource ${String(raw.keySource)} is not the registry's ${app.rawRegistry.keySource}`);
+  if (!obj(raw.locales)) throw fail("locales must be an object");
+  for (const [tag, nss] of Object.entries(raw.locales)) {
+    if (!obj(nss)) throw fail(`${tag} must be an object`);
+    for (const [ns, keys] of Object.entries(nss)) {
+      if (!obj(keys)) throw fail(`${tag}/${ns} must be an object`);
+      for (const [key, r] of Object.entries(keys)) {
+        const ok = obj(r) && typeof r.source === "string" && DIGEST.test(r.source) && typeof r.text === "string" && DIGEST.test(r.text) && typeof r.approvedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.approvedAt) && (r.by === void 0 || typeof r.by === "string") && Object.keys(r).every((f) => ["source", "text", "approvedAt", "by"].includes(f));
+        if (!ok) throw fail(`bad record ${tag}/${ns}: ${key}`);
+      }
+    }
+  }
   const l = raw;
-  if (!l || typeof l !== "object" || l.schemaVersion !== 1) throw new Error(`${rel}: schemaVersion must be 1`);
-  if (l.keySource !== app.rawRegistry.keySource) throw new Error(`${rel}: keySource ${String(l.keySource)} is not the registry's ${app.rawRegistry.keySource}`);
-  if (!l.locales || typeof l.locales !== "object") throw new Error(`${rel}: locales missing`);
-  for (const [tag, nss] of Object.entries(l.locales))
-    for (const [ns, keys] of Object.entries(nss ?? {}))
-      for (const [key, r] of Object.entries(keys ?? {}))
-        if (!r || !DIGEST.test(r.source) || !DIGEST.test(r.text) || typeof r.approvedAt !== "string") throw new Error(`${rel}: bad record ${tag}/${ns}: ${key}`);
   return l;
 }
 function reviewState(app, tag, lock = readReviewLock(app)) {
   const source = app.rawRegistry.keySource;
   const style = app.config.interpolation ?? "single";
   const critical = new Set(app.config.critical ?? []);
-  const records = lock.locales[tag] ?? {};
   const tasks = [];
   const obsolete = [];
   let reviewed = 0;
@@ -279,21 +301,24 @@ function reviewState(app, tag, lock = readReviewLock(app)) {
     const srcTree = app.readNs(source, ns) ?? {};
     const src = groups(srcTree);
     const tgt = groups(usableTree(app.readNs(tag, ns)));
-    const lacking = missingKeys(app, tag, ns, srcTree);
+    const lacking = missingKeys(tag, src, tgt);
     for (const [key, forms] of src) {
       const current = tgt.get(key) ?? null;
-      const rec = records[ns]?.[key];
+      const rec = recordOf(lock, tag, ns, key);
       let reason = null;
-      if (lacking.has(key)) reason = "missing";
+      if (lacking.has(key) || !current) reason = "missing";
       else if (!rec) reason = "never-reviewed";
       else if (rec.source !== digest(forms)) reason = "source-changed";
       else if (rec.text !== digest(current)) reason = "edited";
       if (reason) tasks.push({ ns, key, reason, critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(" "), style).filter((p) => p !== "count") });
       else reviewed++;
     }
-    for (const key of Object.keys(records[ns] ?? {})) if (!src.has(key)) obsolete.push(`${ns}.${key}`);
   }
-  for (const ns of Object.keys(records)) if (!app.namespaces.includes(ns)) for (const key of Object.keys(records[ns])) obsolete.push(`${ns}.${key}`);
+  const records = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : {};
+  for (const ns of Object.keys(records)) {
+    const src = app.namespaces.includes(ns) ? groups(app.readNs(source, ns) ?? {}) : /* @__PURE__ */ new Map();
+    for (const key of Object.keys(records[ns])) if (!src.has(key)) obsolete.push(`${ns}.${key}`);
+  }
   tasks.sort((x, y) => x.ns === y.ns ? x.key < y.key ? -1 : 1 : x.ns < y.ns ? -1 : 1);
   return { tasks, reviewed, obsolete };
 }
@@ -336,24 +361,23 @@ function approveReview(app, tag, opts = {}) {
   }
   if (errors.length) return { approved: 0, errors };
   const today = opts.today ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const prev = lock.locales[tag] ?? {};
-  const next = {};
+  const prev = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : {};
+  const next = bare();
   let approved = 0;
-  for (const ns of app.namespaces) {
-    if (!scope.includes(ns)) {
-      if (prev[ns]) next[ns] = prev[ns];
-      continue;
-    }
+  if (opts.namespaces?.length) {
+    for (const ns of Object.keys(prev)) if (!scope.includes(ns)) next[ns] = prev[ns];
+  }
+  for (const ns of scope) {
     const srcTree = app.readNs(source, ns) ?? {};
     const src = groups(srcTree);
     const tgt = groups(usableTree(app.readNs(tag, ns)));
-    const lacking = missingKeys(app, tag, ns, srcTree);
-    const recs = {};
+    const lacking = missingKeys(tag, src, tgt);
+    const recs = bare();
     for (const [key, forms] of src) {
       const current = tgt.get(key);
       if (!current || lacking.has(key)) continue;
       const rec = { source: digest(forms), text: digest(current) };
-      const old = prev[ns]?.[key];
+      const old = recordOf(lock, tag, ns, key);
       recs[key] = old && old.source === rec.source && old.text === rec.text ? old : { ...rec, approvedAt: today, ...opts.by ? { by: opts.by } : {} };
       approved++;
     }
@@ -362,8 +386,8 @@ function approveReview(app, tag, opts = {}) {
   lock.locales[tag] = next;
   const file = app.path(lockPath(app));
   mkdirSync(dirname3(file), { recursive: true });
-  const sorted = Object.fromEntries(Object.entries(lock.locales).sort(([a], [b]) => a < b ? -1 : 1));
-  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted }, null, 2)}
+  const sorted = (o, depth) => depth === 0 ? o : Object.fromEntries(Object.keys(o).sort().map((k) => [k, sorted(o[k], depth - 1)]));
+  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted(lock.locales, 3) }, null, 2)}
 `);
   return { approved, errors };
 }
@@ -718,16 +742,33 @@ i18n audit failed (strict): ${r.blocking} hard-coded text(s)`);
   return 0;
 }
 function review(app, rest) {
-  const [sub, tag] = rest;
-  if (sub !== "brief" && sub !== "approve" || !tag || tag.startsWith("--")) {
+  const args = rest.filter((a, i) => a !== "--config" && rest[i - 1] !== "--config");
+  const [sub, tag, ...flags] = args;
+  const bad = (m) => {
+    console.error(`universal-i18n review: ${m}`);
     console.error(USAGE);
     return 2;
+  };
+  if (sub !== "brief" && sub !== "approve" || !tag || tag.startsWith("--")) return bad("expected brief <locale> or approve <locale>");
+  const namespaces = [];
+  let by;
+  let json = false;
+  for (let i = 0; i < flags.length; i++) {
+    const f = flags[i];
+    if (sub === "brief" && f === "--json") json = true;
+    else if (sub === "approve" && (f === "--ns" || f === "--by")) {
+      const v = flags[++i];
+      if (!v || v.startsWith("--")) return bad(`${f} needs a value`);
+      if (f === "--ns") namespaces.push(v);
+      else if (by !== void 0) return bad("--by given twice");
+      else by = v;
+    } else return bad(`unknown option ${f}`);
   }
   try {
     if (sub === "brief") {
       if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
       const st = reviewState(app, tag, readReviewLock(app));
-      if (rest.includes("--json")) {
+      if (json) {
         console.log(JSON.stringify({ schemaVersion: "1.0", kind: "universal-i18n.review-brief", locale: tag, keySource: app.rawRegistry.keySource, reviewed: st.reviewed, tasks: st.tasks, obsolete: st.obsolete }, null, 2));
       } else {
         console.log(`${tag}: ${st.tasks.length} key(s) to translate or review, ${st.reviewed} reviewed`);
@@ -738,9 +779,7 @@ function review(app, rest) {
       }
       return 0;
     }
-    const namespaces = rest.flatMap((a, i) => a === "--ns" && rest[i + 1] ? [rest[i + 1]] : []);
-    const byAt = rest.indexOf("--by");
-    const r = approveReview(app, tag, { namespaces, by: byAt >= 0 ? rest[byAt + 1] : void 0 });
+    const r = approveReview(app, tag, { namespaces, by });
     if (r.errors.length) {
       console.error(r.errors.join("\n"));
       console.error(`

@@ -99,16 +99,34 @@ function printAudit(r: AuditResult, rest: string[], note?: string): number {
 }
 
 function review(app: LoadedApp, rest: string[]): number {
-  const [sub, tag] = rest;
-  if ((sub !== 'brief' && sub !== 'approve') || !tag || tag.startsWith('--')) {
+  // --config was used to load the app; everything else is parsed strictly (a wrong flag must not widen an approval).
+  const args = rest.filter((a, i) => a !== '--config' && rest[i - 1] !== '--config');
+  const [sub, tag, ...flags] = args;
+  const bad = (m: string) => {
+    console.error(`universal-i18n review: ${m}`);
     console.error(USAGE);
     return 2;
+  };
+  if ((sub !== 'brief' && sub !== 'approve') || !tag || tag.startsWith('--')) return bad('expected brief <locale> or approve <locale>');
+  const namespaces: string[] = [];
+  let by: string | undefined;
+  let json = false;
+  for (let i = 0; i < flags.length; i++) {
+    const f = flags[i]!;
+    if (sub === 'brief' && f === '--json') json = true;
+    else if (sub === 'approve' && (f === '--ns' || f === '--by')) {
+      const v = flags[++i];
+      if (!v || v.startsWith('--')) return bad(`${f} needs a value`);
+      if (f === '--ns') namespaces.push(v);
+      else if (by !== undefined) return bad('--by given twice');
+      else by = v;
+    } else return bad(`unknown option ${f}`);
   }
   try {
     if (sub === 'brief') {
       if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
       const st = reviewState(app, tag, readReviewLock(app));
-      if (rest.includes('--json')) {
+      if (json) {
         console.log(JSON.stringify({ schemaVersion: '1.0', kind: 'universal-i18n.review-brief', locale: tag, keySource: app.rawRegistry.keySource, reviewed: st.reviewed, tasks: st.tasks, obsolete: st.obsolete }, null, 2));
       } else {
         console.log(`${tag}: ${st.tasks.length} key(s) to translate or review, ${st.reviewed} reviewed`);
@@ -117,9 +135,7 @@ function review(app: LoadedApp, rest: string[]): number {
       }
       return 0;
     }
-    const namespaces = rest.flatMap((a, i) => (a === '--ns' && rest[i + 1] ? [rest[i + 1]!] : []));
-    const byAt = rest.indexOf('--by');
-    const r = approveReview(app, tag, { namespaces, by: byAt >= 0 ? rest[byAt + 1] : undefined });
+    const r = approveReview(app, tag, { namespaces, by });
     if (r.errors.length) {
       console.error(r.errors.join('\n'));
       console.error(`\nnothing approved: fix the ${r.errors.length} problem(s) above first`);

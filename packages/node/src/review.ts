@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { analyzeNamespace, flattenTree, PLURAL_SUFFIX, placeholdersOf, type Tree } from '@universal-i18n/core';
+import { analyzeNamespace, flattenTree, PLURAL_SUFFIX, placeholdersOf, pluralCategories, type Tree } from '@universal-i18n/core';
 import type { LoadedApp } from './config';
 import { validateOptions } from './check';
 
@@ -40,7 +40,7 @@ const base = (k: string) => k.replace(PLURAL_SUFFIX, '');
 function groups(tree: Tree): Map<string, Record<string, string>> {
   const out = new Map<string, Record<string, string>>();
   for (const [k, v] of [...flattenTree(tree)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const g = out.get(base(k)) ?? {};
+    const g = out.get(base(k)) ?? bare<string>();
     g[k] = v;
     out.set(base(k), g);
   }
@@ -50,11 +50,29 @@ const digest = (forms: Record<string, string>) => `sha256:${createHash('sha256')
 
 const usableTree = (t: unknown): Tree => (t && typeof t === 'object' && !Array.isArray(t) ? (t as Tree) : {});
 
-/** Keys of `ns` that `tag` lacks, or lacks a plural form of (the forms its own language needs). */
-function missingKeys(app: LoadedApp, tag: string, ns: string, srcTree: Tree): Set<string> {
-  const a = analyzeNamespace(tag, ns, srcTree, usableTree(app.readNs(tag, ns)), validateOptions(app));
-  return new Set(a.missing.map((m) => base(m.slice(m.lastIndexOf(' ') + 1))));
+/**
+ * Keys of the source group that `tag` lacks, or lacks a plural form of (the forms its own language needs).
+ * Decided from the keys themselves: keys may contain spaces (sentence keys), so messages are never parsed.
+ */
+function missingKeys(tag: string, src: Map<string, Record<string, string>>, tgt: Map<string, Record<string, string>>): Set<string> {
+  const categories = pluralCategories(tag);
+  const out = new Set<string>();
+  for (const [key, forms] of src) {
+    const have = tgt.get(key);
+    const plural = Object.keys(forms).some((k) => PLURAL_SUFFIX.test(k));
+    const complete = !!have && (plural ? categories.every((c) => Object.hasOwn(have, `${key}_${c}`)) : Object.hasOwn(have, key));
+    if (!complete) out.add(key);
+  }
+  return out;
 }
+
+/** The record of a key, looked up on own properties only (a key may be called `constructor`). */
+const recordOf = (lock: ReviewLock, tag: string, ns: string, key: string): ReviewRecord | undefined => {
+  const l = Object.hasOwn(lock.locales, tag) ? lock.locales[tag]! : undefined;
+  const n = l && Object.hasOwn(l, ns) ? l[ns]! : undefined;
+  return n && Object.hasOwn(n, key) ? n[key] : undefined;
+};
+const bare = <T>(): Record<string, T> => Object.create(null) as Record<string, T>;
 
 function lockPath(app: LoadedApp): string {
   const rel = app.config.reviewLock;
@@ -75,14 +93,29 @@ export function readReviewLock(app: LoadedApp): ReviewLock {
   } catch (e) {
     throw new Error(`${rel}: not JSON (${(e as Error).message})`);
   }
-  const l = raw as Partial<ReviewLock>;
-  if (!l || typeof l !== 'object' || l.schemaVersion !== 1) throw new Error(`${rel}: schemaVersion must be 1`);
-  if (l.keySource !== app.rawRegistry.keySource) throw new Error(`${rel}: keySource ${String(l.keySource)} is not the registry's ${app.rawRegistry.keySource}`);
-  if (!l.locales || typeof l.locales !== 'object') throw new Error(`${rel}: locales missing`);
-  for (const [tag, nss] of Object.entries(l.locales))
-    for (const [ns, keys] of Object.entries(nss ?? {}))
-      for (const [key, r] of Object.entries(keys ?? {}))
-        if (!r || !DIGEST.test(r.source) || !DIGEST.test(r.text) || typeof r.approvedAt !== 'string') throw new Error(`${rel}: bad record ${tag}/${ns}: ${key}`);
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const fail = (what: string) => new Error(`${rel}: ${what}`);
+  if (!obj(raw) || raw.schemaVersion !== 1) throw fail('schemaVersion must be 1');
+  for (const k of Object.keys(raw)) if (!['schemaVersion', 'keySource', 'locales'].includes(k)) throw fail(`unknown field ${k}`);
+  if (raw.keySource !== app.rawRegistry.keySource) throw fail(`keySource ${String(raw.keySource)} is not the registry's ${app.rawRegistry.keySource}`);
+  if (!obj(raw.locales)) throw fail('locales must be an object');
+  for (const [tag, nss] of Object.entries(raw.locales)) {
+    if (!obj(nss)) throw fail(`${tag} must be an object`);
+    for (const [ns, keys] of Object.entries(nss)) {
+      if (!obj(keys)) throw fail(`${tag}/${ns} must be an object`);
+      for (const [key, r] of Object.entries(keys)) {
+        const ok =
+          obj(r) &&
+          typeof r.source === 'string' && DIGEST.test(r.source) &&
+          typeof r.text === 'string' && DIGEST.test(r.text) &&
+          typeof r.approvedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.approvedAt) &&
+          (r.by === undefined || typeof r.by === 'string') &&
+          Object.keys(r).every((f) => ['source', 'text', 'approvedAt', 'by'].includes(f));
+        if (!ok) throw fail(`bad record ${tag}/${ns}: ${key}`);
+      }
+    }
+  }
+  const l = raw as unknown as ReviewLock;
   return l as ReviewLock;
 }
 
@@ -91,7 +124,6 @@ export function reviewState(app: LoadedApp, tag: string, lock: ReviewLock = read
   const source = app.rawRegistry.keySource;
   const style = app.config.interpolation ?? 'single';
   const critical = new Set(app.config.critical ?? []);
-  const records = lock.locales[tag] ?? {};
   const tasks: ReviewTask[] = [];
   const obsolete: string[] = [];
   let reviewed = 0;
@@ -99,21 +131,24 @@ export function reviewState(app: LoadedApp, tag: string, lock: ReviewLock = read
     const srcTree = app.readNs(source, ns) ?? {};
     const src = groups(srcTree);
     const tgt = groups(usableTree(app.readNs(tag, ns)));
-    const lacking = missingKeys(app, tag, ns, srcTree);
+    const lacking = missingKeys(tag, src, tgt);
     for (const [key, forms] of src) {
       const current = tgt.get(key) ?? null;
-      const rec = records[ns]?.[key];
+      const rec = recordOf(lock, tag, ns, key);
       let reason: ReviewReason | null = null;
-      if (lacking.has(key)) reason = 'missing';
+      if (lacking.has(key) || !current) reason = 'missing';
       else if (!rec) reason = 'never-reviewed';
       else if (rec.source !== digest(forms)) reason = 'source-changed';
       else if (rec.text !== digest(current!)) reason = 'edited';
       if (reason) tasks.push({ ns, key, reason, critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(' '), style).filter((p) => p !== 'count') });
       else reviewed++;
     }
-    for (const key of Object.keys(records[ns] ?? {})) if (!src.has(key)) obsolete.push(`${ns}.${key}`);
   }
-  for (const ns of Object.keys(records)) if (!app.namespaces.includes(ns)) for (const key of Object.keys(records[ns]!)) obsolete.push(`${ns}.${key}`);
+  const records = Object.hasOwn(lock.locales, tag) ? lock.locales[tag]! : {};
+  for (const ns of Object.keys(records)) {
+    const src = app.namespaces.includes(ns) ? groups(app.readNs(source, ns) ?? {}) : new Map();
+    for (const key of Object.keys(records[ns]!)) if (!src.has(key)) obsolete.push(`${ns}.${key}`);
+  }
   tasks.sort((x, y) => (x.ns === y.ns ? (x.key < y.key ? -1 : 1) : x.ns < y.ns ? -1 : 1));
   return { tasks, reviewed, obsolete };
 }
@@ -168,25 +203,23 @@ export function approveReview(app: LoadedApp, tag: string, opts: { namespaces?: 
   }
   if (errors.length) return { approved: 0, errors };
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
-  const prev = lock.locales[tag] ?? {};
-  const next: Record<string, Record<string, ReviewRecord>> = {};
+  const prev = Object.hasOwn(lock.locales, tag) ? lock.locales[tag]! : {};
+  const next = bare<Record<string, ReviewRecord>>();
   let approved = 0;
-  for (const ns of app.namespaces) {
-    if (!scope.includes(ns)) {
-      if (prev[ns]) next[ns] = prev[ns]!;
-      continue;
-    }
+  // Out of scope stays exactly as it was, including namespaces the source no longer has; a full approval drops those.
+  if (opts.namespaces?.length) for (const ns of Object.keys(prev)) if (!scope.includes(ns)) next[ns] = prev[ns]!;
+  for (const ns of scope) {
     const srcTree = app.readNs(source, ns) ?? {};
     const src = groups(srcTree);
     const tgt = groups(usableTree(app.readNs(tag, ns)));
-    const lacking = missingKeys(app, tag, ns, srcTree);
-    const recs: Record<string, ReviewRecord> = {};
+    const lacking = missingKeys(tag, src, tgt);
+    const recs = bare<ReviewRecord>();
     for (const [key, forms] of src) {
       const current = tgt.get(key);
       // Only complete translations are approved; a missing key or plural form stays a task.
       if (!current || lacking.has(key)) continue;
       const rec = { source: digest(forms), text: digest(current) };
-      const old = prev[ns]?.[key];
+      const old = recordOf(lock, tag, ns, key);
       recs[key] = old && old.source === rec.source && old.text === rec.text ? old : { ...rec, approvedAt: today, ...(opts.by ? { by: opts.by } : {}) };
       approved++;
     }
@@ -195,7 +228,9 @@ export function approveReview(app: LoadedApp, tag: string, opts: { namespaces?: 
   lock.locales[tag] = next;
   const file = app.path(lockPath(app));
   mkdirSync(dirname(file), { recursive: true });
-  const sorted = Object.fromEntries(Object.entries(lock.locales).sort(([a], [b]) => (a < b ? -1 : 1)));
-  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted }, null, 2)}\n`);
+  // Sorted at every level, so the file only changes where an approval did.
+  const sorted = (o: Record<string, unknown>, depth: number): unknown =>
+    depth === 0 ? o : Object.fromEntries(Object.keys(o).sort().map((k) => [k, sorted(o[k] as Record<string, unknown>, depth - 1)]));
+  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted(lock.locales, 3) }, null, 2)}\n`);
   return { approved, errors };
 }
