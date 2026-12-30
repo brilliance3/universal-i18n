@@ -2,6 +2,16 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## Unreleased
+
+Added (BADS master spec I18-01, I18-02 and I18-06; BADS-Orchestrator INTEGRATION.md "universal-i18n: check에 JSON 출력과 --version이 없습니다"):
+
+- `universal-i18n --version` prints the installed version (read from the package's own package.json, so npm and pnpm installs agree; `check:consumer` checks both).
+- `check --json`: one report on stdout, schema `schemas/check-report.schema.json` (now in the package). Same errors and exit codes as `check`; a config error answers with `status: "error"` and exit 2. Adds registered / shipped / remote / planned / disabled languages, per-language coverage (`keys`, `translated`, `missing`, `criticalMissing`, `problems`), `targetCommit` and `worktreeDirty` (null outside git, never guessed), `runtime: {screens, devices}` always `not-run`, and a time-independent `contentDigest`.
+- Node API: `checkReport`, `localeCoverage`, `toolVersion`.
+
+Unchanged: `check` without `--json` prints the same lines (the Orchestrator reads `i18n check passed`), and `audit --json`.
+
 ## 0.2.3
 
 Fixed:

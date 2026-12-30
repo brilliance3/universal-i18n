@@ -1,7 +1,7 @@
 // CI: install the packed package into an empty npm project and typecheck an app that uses every entry.
 // Catches declarations that point at internal workspace names (types silently becoming any).
-import { execSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync, execSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,3 +29,25 @@ void [text, I18nProvider<Key>, useI18n<Key>, buildLanguageOptions, expoPackFiles
 writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: 'esnext', moduleResolution: 'bundler', target: 'es2022', skipLibCheck: false, types: [] }, files: ['app.ts'] }));
 run('npx tsc -p tsconfig.json', dir);
 console.log('consumer typecheck passed');
+
+// The installed CLI: --version is the packed version, check --json is one parseable report (npm and pnpm installs).
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const tgz = join(dir, readdirSync(dir).find((f) => f.startsWith('universal-i18n-') && f.endsWith('.tgz')));
+const fixture = mkdtempSync(join(tmpdir(), 'ui18n-consumer-app-'));
+const put = (rel, data) => {
+  mkdirSync(join(fixture, rel, '..'), { recursive: true });
+  writeFileSync(join(fixture, rel), JSON.stringify(data));
+};
+put('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs' });
+put('locales/registry.json', { keySource: 'en', translationSource: 'en', fallbacks: ['en'], locales: [{ tag: 'en', tier: 'bundled', status: 'active', reviewStatus: 'source', packVersion: 0, features: { ui: true, payment: false, legal: false } }] });
+put('locales/catalogs/en/game.json', { start: 'Start' });
+const pnpmDir = mkdtempSync(join(tmpdir(), 'ui18n-consumer-pnpm-'));
+writeFileSync(join(pnpmDir, 'package.json'), JSON.stringify({ name: 'consumer-pnpm', private: true, type: 'module' }));
+execFileSync('pnpm', ['add', tgz], { cwd: pnpmDir, stdio: 'inherit' });
+for (const [manager, bin] of [['npm', join(dir, 'node_modules/.bin/universal-i18n')], ['pnpm', join(pnpmDir, 'node_modules/.bin/universal-i18n')]]) {
+  const v = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
+  if (v !== version) throw new Error(`${manager} install: --version printed ${v}, package.json says ${version}`);
+  const report = JSON.parse(execFileSync(bin, ['check', '--json'], { cwd: fixture, encoding: 'utf8' }));
+  if (report.status !== 'pass' || report.producer.version !== version || report.kind !== 'universal-i18n.check') throw new Error(`${manager} install: unexpected check --json report ${JSON.stringify(report).slice(0, 300)}`);
+  console.log(`${manager} install: --version ${v}, check --json ${report.status}`);
+}

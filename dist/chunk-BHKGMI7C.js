@@ -478,12 +478,156 @@ function initApp(root, opts = {}) {
   return [...values.map(([p]) => p), ...generated.map((f) => f.path)];
 }
 
+// packages/node/src/report.ts
+import { execFileSync } from "child_process";
+import { createHash } from "crypto";
+import { existsSync as existsSync5, readFileSync as readFileSync4 } from "fs";
+import { dirname as dirname4, join as join5 } from "path";
+import { fileURLToPath } from "url";
+var CHECK_REPORT_SCHEMA_VERSION = "1.0";
+var cachedVersion;
+function toolVersion() {
+  if (cachedVersion) return cachedVersion;
+  let dir = dirname4(fileURLToPath(import.meta.url));
+  for (; ; ) {
+    const p = join5(dir, "package.json");
+    if (existsSync5(p)) {
+      const pkg = JSON.parse(readFileSync4(p, "utf8"));
+      if (pkg.name === "universal-i18n" && pkg.version) return cachedVersion = pkg.version;
+    }
+    const up = dirname4(dir);
+    if (up === dir) throw new Error("universal-i18n: package.json not found next to the installed files");
+    dir = up;
+  }
+}
+function localeCoverage(app) {
+  const vopts = validateOptions(app);
+  const source = app.rawRegistry.keySource;
+  const critical = new Set(app.config.critical ?? []);
+  return app.registry.locales.map((entry) => {
+    const files = app.listNs(entry.tag) ?? [];
+    let keys = 0;
+    let missing = 0;
+    let criticalMissing = 0;
+    let problems = 0;
+    for (const ns of app.namespaces) {
+      const src = app.readNs(source, ns) ?? {};
+      if (entry.tag === source) {
+        keys += analyzeNamespace(source, ns, src, src, vopts).total;
+        continue;
+      }
+      const tgt = files.includes(ns) ? app.readNs(entry.tag, ns) : void 0;
+      const a = analyzeNamespace(entry.tag, ns, src, tgt ?? {}, vopts);
+      keys += a.total;
+      missing += a.missing.length;
+      if (critical.has(ns)) criticalMissing += a.missing.length;
+      if (tgt) problems += a.errors.length;
+    }
+    return {
+      tag: entry.tag,
+      tier: entry.tier,
+      status: entry.status,
+      reviewStatus: entry.reviewStatus,
+      shipped: entry.tier === "bundled" && entry.status === "active",
+      keys,
+      translated: keys - missing,
+      missing,
+      criticalMissing,
+      problems
+    };
+  });
+}
+function gitState(dir) {
+  const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1e4 }).trim();
+  try {
+    const commit = git(["rev-parse", "HEAD"]);
+    let dirty = null;
+    try {
+      dirty = git(["status", "--porcelain", "--", "."]) !== "";
+    } catch {
+      dirty = null;
+    }
+    return { commit: /^[0-9a-f]{40,64}$/.test(commit) ? commit : null, dirty };
+  } catch {
+    return { commit: null, dirty: null };
+  }
+}
+function finish(body, now) {
+  const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  return { ...body, generatedAt: now.toISOString(), contentDigest: `sha256:${digest}` };
+}
+var RUNTIME = { screens: "not-run", devices: "not-run" };
+var RUNTIME_NOTE = "check reads catalog files only: screens, layout and devices were not run";
+function checkReport(app, opts = {}) {
+  const release = opts.release ?? false;
+  const { errors, notes } = runCheck(app, { release });
+  const reg = app.registry.locales;
+  const tags = (f) => reg.filter(f).map((l) => l.tag);
+  const git = gitState(app.root);
+  const limitations = [RUNTIME_NOTE];
+  if (git.commit === null) limitations.push("not a git checkout (or git unavailable): no commit recorded");
+  else if (git.dirty) limitations.push("uncommitted changes: the report does not describe targetCommit exactly");
+  else if (git.dirty === null) limitations.push("could not tell whether the checkout has uncommitted changes");
+  return finish(
+    {
+      schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
+      kind: "universal-i18n.check",
+      producer: { toolId: "universal-i18n", version: toolVersion() },
+      targetCommit: git.commit,
+      worktreeDirty: git.dirty,
+      mode: "actual",
+      release,
+      status: errors.length ? "fail" : "pass",
+      errors,
+      notes,
+      locales: {
+        registered: reg.length,
+        shipped: app.registry.bundledLocales,
+        remoteActive: app.registry.remoteLocales,
+        planned: tags((l) => l.status === "planned"),
+        disabled: tags((l) => l.status === "disabled")
+      },
+      coverage: localeCoverage(app),
+      critical: app.config.critical ?? [],
+      runtime: RUNTIME,
+      limitations
+    },
+    opts.now ?? /* @__PURE__ */ new Date()
+  );
+}
+function checkErrorReport(message, opts = {}) {
+  return finish(
+    {
+      schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
+      kind: "universal-i18n.check",
+      producer: { toolId: "universal-i18n", version: toolVersion() },
+      targetCommit: null,
+      worktreeDirty: null,
+      mode: "actual",
+      release: opts.release ?? false,
+      status: "error",
+      errors: [message],
+      notes: [],
+      locales: null,
+      coverage: [],
+      critical: [],
+      runtime: RUNTIME,
+      limitations: [RUNTIME_NOTE, "the config could not be read: nothing was checked"]
+    },
+    opts.now ?? /* @__PURE__ */ new Date()
+  );
+}
+
 // packages/node/src/cli.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname4, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] [--source ko] [--dir src] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+import { existsSync as existsSync6, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname5, resolve as resolve2 } from "path";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
+  if (cmd === "--version") {
+    console.log(toolVersion());
+    return 0;
+  }
   const opt = (name) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : void 0;
@@ -504,7 +648,7 @@ function main(argv, cwd = process.cwd()) {
     return 0;
   }
   const configPath = opt("config") ?? CONFIG_FILE;
-  if (cmd === "audit" && !opt("config") && !existsSync5(resolve2(cwd, configPath))) {
+  if (cmd === "audit" && !opt("config") && !existsSync6(resolve2(cwd, configPath))) {
     const source = opt("source") ?? "ko";
     if (!languageFacts(source)) {
       console.error(`universal-i18n audit: --source ${source} is not in the 39-language list`);
@@ -515,11 +659,13 @@ function main(argv, cwd = process.cwd()) {
     const note = `no ${CONFIG_FILE}: scanned ${dirs.length ? dirs.join(", ") : "src"} as a ${source} app; unused keys and right-to-left CSS need the config (npx universal-i18n init)`;
     return printAudit(r, rest, note);
   }
+  const json = cmd === "check" && rest.includes("--json");
   let app;
   try {
     app = loadApp(resolve2(cwd, configPath));
   } catch (e) {
     console.error(`universal-i18n: ${e.message}`);
+    if (json) console.log(JSON.stringify(checkErrorReport(`${configPath}: ${e.message}`, { release: rest.includes("--release") }), null, 2));
     console.error(USAGE);
     return 2;
   }
@@ -527,7 +673,7 @@ function main(argv, cwd = process.cwd()) {
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
-      mkdirSync2(dirname4(p), { recursive: true });
+      mkdirSync2(dirname5(p), { recursive: true });
       writeFileSync2(p, f.content);
       console.log(`wrote ${f.path}`);
     }
@@ -535,6 +681,11 @@ function main(argv, cwd = process.cwd()) {
   }
   if (cmd === "check") {
     const release = rest.includes("--release");
+    if (json) {
+      const report = checkReport(app, { release });
+      console.log(JSON.stringify(report, null, 2));
+      return report.status === "pass" ? 0 : 1;
+    }
     const { errors, notes } = runCheck(app, { release });
     for (const n of notes) console.log(`note: ${n}`);
     if (errors.length) {
@@ -578,5 +729,10 @@ export {
   auditSources,
   formatAudit,
   initApp,
+  CHECK_REPORT_SCHEMA_VERSION,
+  toolVersion,
+  localeCoverage,
+  checkReport,
+  checkErrorReport,
   main
 };
