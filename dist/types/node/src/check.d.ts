@@ -21,6 +21,7 @@ export declare function generatedFiles(app: LoadedApp): Array<{
  *   is checked for broken text only and reported with its coverage, never offered as supported
  * - generated files are up to date (they are never edited by hand)
  * - native strings exist for every shipped language
+ * - with `reviewLock`: a `reviewed` language's text still matches what a person approved
  */
 export declare function runCheck(app: LoadedApp, opts?: {
     release?: boolean;

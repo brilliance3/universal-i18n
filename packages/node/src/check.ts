@@ -4,6 +4,7 @@ import { analyzeNamespace, checkCritical, checkRegistry, type ValidateOptions } 
 import type { LoadedApp } from './config';
 import { renderAndroidLocaleConfig, renderKeys, renderResources, renderSupportedLocales, supportedLocales } from './generate';
 import { relative, dirname } from 'node:path';
+import { checkReviewLock } from './review';
 
 export type CheckResult = { errors: string[]; notes: string[] };
 
@@ -37,6 +38,7 @@ export function generatedFiles(app: LoadedApp): Array<{ path: string; content: s
  *   is checked for broken text only and reported with its coverage, never offered as supported
  * - generated files are up to date (they are never edited by hand)
  * - native strings exist for every shipped language
+ * - with `reviewLock`: a `reviewed` language's text still matches what a person approved
  */
 export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): CheckResult {
   const errors: string[] = [];
@@ -105,5 +107,8 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
       for (const k of n.android ?? []) if (!s.android?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: android.${k} missing`);
     }
   }
+  const review = checkReviewLock(app, opts.release ?? false);
+  errors.push(...review.errors);
+  notes.push(...review.notes);
   return { errors, notes };
 }

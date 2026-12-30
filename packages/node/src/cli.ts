@@ -3,18 +3,21 @@
  * universal-i18n generate [--config <file>]            writes key types, resources, native locale lists
  * universal-i18n audit [--strict] [--json]              hard-coded text, dynamic and unused keys, physical CSS (report only)
  *   without a config: audit [--source ko] [--dir src]... scans source files only, writes nothing
+ * universal-i18n review brief <locale> [--json]          what needs translation or review (needs "reviewLock")
+ * universal-i18n review approve <locale> [--ns <ns>]... [--by <name>]   a person approves the current text
  * universal-i18n init [--source ko] [--all] [--interpolation single|double]   first files for an app without i18n
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { CONFIG_FILE, loadApp } from './config';
+import { CONFIG_FILE, loadApp, type LoadedApp } from './config';
 import { generatedFiles, runCheck } from './check';
 import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
 import { languageFacts } from '@universal-i18n/core';
 import { initApp } from './init';
+import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] [--source ko] [--dir src] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] [--source ko] [--dir src] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -59,6 +62,7 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     return 2;
   }
   if (cmd === 'audit') return printAudit(auditApp(app), rest);
+  if (cmd === 'review') return review(app, rest);
   if (cmd === 'generate') {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
@@ -92,4 +96,41 @@ function printAudit(r: AuditResult, rest: string[], note?: string): number {
     return 1;
   }
   return 0;
+}
+
+function review(app: LoadedApp, rest: string[]): number {
+  const [sub, tag] = rest;
+  if ((sub !== 'brief' && sub !== 'approve') || !tag || tag.startsWith('--')) {
+    console.error(USAGE);
+    return 2;
+  }
+  try {
+    if (sub === 'brief') {
+      if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
+      const st = reviewState(app, tag, readReviewLock(app));
+      if (rest.includes('--json')) {
+        console.log(JSON.stringify({ schemaVersion: '1.0', kind: 'universal-i18n.review-brief', locale: tag, keySource: app.rawRegistry.keySource, reviewed: st.reviewed, tasks: st.tasks, obsolete: st.obsolete }, null, 2));
+      } else {
+        console.log(`${tag}: ${st.tasks.length} key(s) to translate or review, ${st.reviewed} reviewed`);
+        for (const t of st.tasks) console.log(`- ${t.ns}.${t.key} (${t.reason}${t.critical ? ', critical' : ''})${t.placeholders.length ? ` keep {${t.placeholders.join('} {')}}` : ''}\n    source: ${Object.values(t.source).join(' | ')}${t.current ? `\n    now:    ${Object.values(t.current).join(' | ')}` : ''}`);
+        if (st.obsolete.length) console.log(`obsolete review records: ${st.obsolete.join(', ')}`);
+      }
+      return 0;
+    }
+    const namespaces = rest.flatMap((a, i) => (a === '--ns' && rest[i + 1] ? [rest[i + 1]!] : []));
+    const byAt = rest.indexOf('--by');
+    const r = approveReview(app, tag, { namespaces, by: byAt >= 0 ? rest[byAt + 1] : undefined });
+    if (r.errors.length) {
+      console.error(r.errors.join('\n'));
+      console.error(`\nnothing approved: fix the ${r.errors.length} problem(s) above first`);
+      return 1;
+    }
+    console.log(`approved ${r.approved} key(s) of ${tag}${namespaces.length ? ` (${namespaces.join(', ')})` : ''} in ${app.config.reviewLock}`);
+    const status = app.registry.entry(tag)!.reviewStatus;
+    if (status !== 'reviewed') console.log(`note: ${tag} is still "${status}" in the registry; set reviewStatus to "reviewed" there when the whole language has been reviewed`);
+    return 0;
+  } catch (e) {
+    console.error(`universal-i18n review: ${(e as Error).message}`);
+    return e instanceof ReviewSetupError ? 2 : 1;
+  }
 }
