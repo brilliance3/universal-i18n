@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react';
+import { normalizeRegion, regionOf } from '@universal-i18n/core';
 import { loadLocalization, loadReactNative, type AppStateModule, type LocalizationModule } from './modules';
 
 /** The device's preferred languages in OS order (the per-app language first when one is set). */
@@ -7,6 +8,19 @@ export function readDeviceLocales(localization: LocalizationModule | null = load
     return localization?.getLocales().map((l) => l.languageTag).filter(Boolean) ?? [];
   } catch {
     return [];
+  }
+}
+
+/**
+ * The device's region (Settings → Region on iOS, the system locale's country on Android), for formatting
+ * dates and numbers apart from the UI language. null when unknown.
+ */
+export function readDeviceRegion(localization: LocalizationModule | null = loadLocalization()): string | null {
+  try {
+    const first = localization?.getLocales()[0];
+    return normalizeRegion(first?.regionCode) ?? regionOf(first?.languageTag);
+  } catch {
+    return null;
   }
 }
 

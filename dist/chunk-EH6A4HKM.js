@@ -10,7 +10,7 @@ import {
   languageFacts,
   placeholdersOf,
   pluralCategories
-} from "./chunk-E7VWDR3X.js";
+} from "./chunk-CGXIFAXM.js";
 
 // packages/node/src/config.ts
 import { existsSync, readdirSync, readFileSync } from "fs";

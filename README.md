@@ -45,6 +45,19 @@ Apps already pinned to the old address (`github:brilliance3/brilliance3-universa
 
 The patterns follow public Claude i18n skills (hard-coded string search, dynamic-key review, logical CSS for RTL), fitted to this package's registry and checks.
 
+## UI language, device languages, content language and region
+
+Four settings, resolved separately by `resolveLocaleSettings` (core) so one never silently changes another:
+
+| Setting | Decides | Comes from |
+|---|---|---|
+| UI language (`ui`) | menus, buttons, messages | the person's choice, else the device languages in order (`resolveLocale`) |
+| Device languages | nothing by themselves | the OS (`useDeviceLocales` on Expo, `useBrowserLocales` on the web) |
+| Content language (`content`) | what AI summaries, drafts and translations are written in | the person's choice, the data's language, else the UI language (`resolveContentLanguage`) |
+| Region (`region`, `formatLocale`) | date, time, number and unit conventions | the person's choice, else the device region (`readDeviceRegion` on Expo, `browserRegion` on the web), else the UI locale's own region |
+
+`formatLocale` is the UI language with the region's conventions (English UI in Korea → `en-KR`; `zh-Hant` with Hong Kong → `zh-Hant-HK`): pass it to `formatDateTime` and `formatMoney`. Currency never comes from the region: it is the currency of the price. Time zones stay explicit (`formatDateTime(value, locale, options, timeZone)`).
+
 ## Registered, shipped and release-ready languages
 
 A language in the registry is **registered**; bundled and active it is **shipped** (offered in the app). It is **release-ready** only when it is active, its text is the source or `reviewed` (machine and draft text never are), every key and namespace file is there (no unknown ones), no text is broken, with a review lock nothing changed since a person approved it, and the release check (`check --release`, whether or not you passed `--release`) reports no error naming that language or naming no language. `check --json` (schema 1.1) lists `locales.releaseReady` and, per language, `releaseBlockers` (`not-active`, `unreviewed`, `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`, `catalog-files`, `release-check-failed`). Registering a language never makes it release-ready. A remote-tier language is judged on the catalogs in the catalog folder. The plural forms of one key count as one key for duplicates and inconsistent translations.

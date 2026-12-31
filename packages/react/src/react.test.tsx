@@ -131,3 +131,15 @@ describe('language picker model', () => {
     expect(filterLanguageOptions(model, 'zz')).toEqual([]);
   });
 });
+
+describe('browserRegion', () => {
+  it('the region of the first browser language that has one', async () => {
+    const { browserRegion } = await import('./browser');
+    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['ko', 'en-GB', 'en-US'] }, configurable: true });
+    expect(browserRegion()).toBe('GB');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['ko'] }, configurable: true });
+    expect(browserRegion()).toBeNull();
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+  });
+});

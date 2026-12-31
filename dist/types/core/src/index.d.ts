@@ -15,3 +15,4 @@ export * from './pack.js';
 export * from './pack-pipeline.js';
 export * from './pack-cache.js';
 export * from './content-language.js';
+export * from './locale-settings.js';

@@ -756,6 +756,46 @@ function resolveContentLanguage(input) {
   return { locale: input.fallback ?? "en", source: "fallback" };
 }
 
+// packages/core/src/locale-settings.ts
+var DEVICE_REGION = { mode: "device" };
+function normalizeRegion(region) {
+  if (!region) return null;
+  const r = region.trim().toUpperCase();
+  return /^([A-Z]{2}|\d{3})$/.test(r) ? r : null;
+}
+function regionOf(tag) {
+  const c = canonicalizeLocale(tag);
+  if (!c) return null;
+  const sub = c.split("-").slice(1).find((p) => /^([A-Z]{2}|\d{3})$/.test(p));
+  return sub ?? null;
+}
+function formattingLocale(uiLocale, region) {
+  const r = normalizeRegion(region);
+  if (!r) return uiLocale;
+  const parts = uiLocale.split("-");
+  const kept = [parts[0], ...parts.slice(1).filter((p) => p.length === 4)];
+  const tag = [...kept, r].join("-");
+  try {
+    return Intl.getCanonicalLocales(tag)[0] ?? uiLocale;
+  } catch {
+    return uiLocale;
+  }
+}
+function resolveLocaleSettings(input) {
+  const ui = resolveLocale(input);
+  const content = input.content ? resolveContentLanguage({ ...input.content, uiLocale: ui.resolvedLocale }) : { locale: ui.resolvedLocale, source: "ui" };
+  const pref = input.regionPreference ?? DEVICE_REGION;
+  let region = null;
+  let regionSource = "none";
+  const explicit = pref.mode === "explicit" ? normalizeRegion(pref.region) : null;
+  const device = normalizeRegion(input.deviceRegion);
+  const own = regionOf(ui.resolvedLocale);
+  if (explicit) [region, regionSource] = [explicit, "explicit"];
+  else if (device) [region, regionSource] = [device, "device"];
+  else if (own) [region, regionSource] = [own, "ui"];
+  return { ui, content, region, regionSource, formatLocale: formattingLocale(ui.resolvedLocale, region) };
+}
+
 export {
   __require,
   parseLocale,
@@ -809,5 +849,10 @@ export {
   createPackSource,
   memoryPackFiles,
   FOLLOW_UI,
-  resolveContentLanguage
+  resolveContentLanguage,
+  DEVICE_REGION,
+  normalizeRegion,
+  regionOf,
+  formattingLocale,
+  resolveLocaleSettings
 };

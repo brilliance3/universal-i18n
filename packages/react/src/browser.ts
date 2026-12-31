@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { TextDirection } from '@universal-i18n/core';
+import { regionOf, type TextDirection } from '@universal-i18n/core';
 
 /** The browser's preferred languages in order (`navigator.languages`), never empty when known. */
 export function browserLocales(): string[] {
@@ -7,6 +7,15 @@ export function browserLocales(): string[] {
   if (!n) return [];
   if (n.languages?.length) return [...n.languages];
   return n.language ? [n.language] : [];
+}
+
+/** The region of the first browser language that names one (`en-GB` → GB), for formatting; null when none does. */
+export function browserRegion(): string | null {
+  for (const l of browserLocales()) {
+    const r = regionOf(l);
+    if (r) return r;
+  }
+  return null;
 }
 
 const subscribe = (cb: () => void) => {

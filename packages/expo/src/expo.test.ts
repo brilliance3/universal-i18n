@@ -102,3 +102,14 @@ describe('Expo adapter', () => {
     expect(iosInfoPlist(supported).CFBundleLocalizations).toEqual(['ko', 'en', 'ar']);
   });
 });
+
+describe('readDeviceRegion', () => {
+  it('reads regionCode, else the region of the first language tag; null when unknown', async () => {
+    const { readDeviceRegion } = await import('./device');
+    expect(readDeviceRegion({ getLocales: () => [{ languageTag: 'en-US', regionCode: 'KR' }] })).toBe('KR');
+    expect(readDeviceRegion({ getLocales: () => [{ languageTag: 'pt-BR' }] })).toBe('BR');
+    expect(readDeviceRegion({ getLocales: () => [{ languageTag: 'ja' }] })).toBeNull();
+    expect(readDeviceRegion({ getLocales: () => { throw new Error('no native module'); } })).toBeNull();
+    expect(readDeviceRegion(null)).toBeNull();
+  });
+});

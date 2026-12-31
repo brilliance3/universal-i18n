@@ -38,8 +38,8 @@ import {
   toolVersion,
   translationQuality,
   validateOptions
-} from "./chunk-IWBC4HW6.js";
-import "./chunk-E7VWDR3X.js";
+} from "./chunk-EH6A4HKM.js";
+import "./chunk-CGXIFAXM.js";
 
 // packages/node/src/fs-pack-files.ts
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
