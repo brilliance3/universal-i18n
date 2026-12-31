@@ -23,8 +23,11 @@ export declare function generatedFiles(app: LoadedApp): Array<{
  * - native strings exist for every shipped language
  * - release, native iOS: every user-visible Info.plist key has text in every shipped language, the
  *   texts are generated as InfoPlist.strings, and the Xcode project includes them for every language
+ * - release, Android: every shipped language has its user-visible values in values-<locale>/strings.xml
  * - with `reviewLock`: a `reviewed` language's text still matches what a person approved
  */
 export declare function runCheck(app: LoadedApp, opts?: {
     release?: boolean;
 }): CheckResult;
+/** Resource folders Android reads for a BCP 47 tag, the recommended one first. */
+export declare function androidValuesDirs(tag: string): string[];

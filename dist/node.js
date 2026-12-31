@@ -3,6 +3,7 @@ import {
   CHECK_REPORT_SCHEMA_VERSION,
   CONFIG_FILE,
   ReviewSetupError,
+  androidValuesDirs,
   approveReview,
   auditApp,
   auditSources,
@@ -29,7 +30,7 @@ import {
   supportedLocales,
   toolVersion,
   validateOptions
-} from "./chunk-UVNNVYAA.js";
+} from "./chunk-CLJCGCXV.js";
 import "./chunk-E7VWDR3X.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -56,6 +57,7 @@ export {
   CHECK_REPORT_SCHEMA_VERSION,
   CONFIG_FILE,
   ReviewSetupError,
+  androidValuesDirs,
   approveReview,
   auditApp,
   auditSources,

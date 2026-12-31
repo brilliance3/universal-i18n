@@ -164,6 +164,7 @@ import { dirname as dirname3 } from "path";
 
 // packages/node/src/check.ts
 import { existsSync as existsSync3, readFileSync as readFileSync3 } from "fs";
+import { join as join3 } from "path";
 import { relative, dirname as dirname2 } from "path";
 function validateOptions(app) {
   return { interpolation: app.config.interpolation ?? "single", scriptGuard: app.config.scriptGuard === false ? false : void 0 };
@@ -243,7 +244,7 @@ function runCheck(app, opts = {}) {
       for (const k of n.ios ?? []) if (!s.ios?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: ios.${k} missing`);
       for (const k of n.android ?? []) if (!s.android?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: android.${k} missing`);
     }
-    if (opts.release) errors.push(...checkIosNative(app));
+    if (opts.release) errors.push(...checkIosNative(app), ...checkAndroidNative(app));
   }
   const review2 = checkReviewLock(app, opts.release ?? false);
   errors.push(...review2.errors);
@@ -276,6 +277,47 @@ function checkIosNative(app) {
     const regions = new Set(block.split(",").map((r) => r.trim().replace(/^"|"$/g, "")).filter(Boolean));
     const lacking = shipped.filter((t) => !regions.has(t));
     if (lacking.length) errors.push(`${n.iosProject}: knownRegions lacks ${lacking.join(", ")}`);
+  }
+  return errors;
+}
+var ANDROID_LEGACY = { he: "iw", id: "in", yi: "ji" };
+var ANDROID_ZH = { Hans: ["CN", "SG"], Hant: ["TW", "HK", "MO"] };
+function androidValuesDirs(tag) {
+  const parts = tag.split("-");
+  const lang = parts[0].toLowerCase();
+  const script = parts.find((p, i) => i > 0 && p.length === 4);
+  const region = parts.find((p, i) => i > 0 && (p.length === 2 || /^\d{3}$/.test(p)));
+  const langs = [lang, ...ANDROID_LEGACY[lang] ? [ANDROID_LEGACY[lang]] : []];
+  const out = [];
+  for (const l of langs) {
+    if (!script) out.push(`values-${l}${region ? `-r${region.toUpperCase()}` : ""}`);
+    out.push(`values-b+${[l, script, region].filter(Boolean).join("+")}`);
+    if (script && lang === "zh") for (const r of ANDROID_ZH[script] ?? []) out.push(`values-zh-r${r}`);
+  }
+  if (script && !out.includes(`values-b+${lang}+${script}`)) out.push(`values-b+${lang}+${script}`);
+  return [...new Set(out)];
+}
+function androidString(xml, key) {
+  const m = new RegExp(`<string\\s+name="${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*?(?:/>|>([\\s\\S]*?)</string>)`).exec(xml);
+  return (m?.[1] ?? "").trim();
+}
+function checkAndroidNative(app) {
+  const n = app.config.nativeStrings;
+  if (!n.androidRes) return [];
+  const errors = [];
+  const res = n.androidRes.replace(/\/$/, "");
+  const keys = n.android?.length ? n.android : ["app_name"];
+  for (const tag of supportedLocales(app).locales) {
+    const dirs = [...androidValuesDirs(tag), ...tag === n.androidDefaultLocale ? ["values"] : []];
+    const dir = dirs.find((d) => existsSync3(join3(app.path(res), d, "strings.xml")));
+    if (!dir) {
+      const shown = androidValuesDirs(tag).filter((d, i) => i === 0 || /^values-(zh-r|iw|in|ji)/.test(d));
+      const hint = n.androidDefaultLocale ? "" : " (or set nativeStrings.androidDefaultLocale to the language of values/)";
+      errors.push(`${res}: no strings.xml for ${tag} (${shown[0]}/${shown.length > 1 ? ` or ${shown[1]}/\u2026` : ""}): ${keys.join(", ")} fall back to another language${hint}`);
+      continue;
+    }
+    const xml = readFileSync3(join3(app.path(res), dir, "strings.xml"), "utf8");
+    for (const k of keys) if (!androidString(xml, k)) errors.push(`${res}/${dir}/strings.xml: ${k} has no ${tag} text`);
   }
   return errors;
 }
@@ -452,7 +494,7 @@ function approveReview(app, tag, opts = {}) {
 
 // packages/node/src/audit.ts
 import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync5, statSync } from "fs";
-import { join as join3, relative as relative2, sep } from "path";
+import { join as join4, relative as relative2, sep } from "path";
 var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css"];
 var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".less"];
 var CSS = /\.(css|scss|less)$/;
@@ -514,7 +556,7 @@ function suggestKey(file, text) {
 function walk(dir, exts, out = []) {
   if (!existsSync5(dir)) return out;
   for (const f of readdirSync2(dir)) {
-    const p = join3(dir, f);
+    const p = join4(dir, f);
     if (statSync(p).isDirectory()) {
       if (f !== "node_modules" && !f.startsWith(".")) walk(p, exts, out);
     } else if (exts.some((e) => f.endsWith(e)) && !/\.(test|spec)\.[cm]?[tj]sx?$/.test(f) && !f.endsWith(".d.ts")) out.push(p);
@@ -548,7 +590,7 @@ function auditSources(input) {
   const dirs = audit?.dirs ?? ["src"];
   const exts = audit?.extensions ?? DEFAULT_EXTENSIONS;
   const skip = [...input.skip ?? [], ...audit?.ignore ?? []].map((p) => p.replace(/^\.\//, "").split(/[\\/]/).join(sep));
-  const files = dirs.flatMap((d) => walk(join3(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
+  const files = dirs.flatMap((d) => walk(join4(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
   const script = SOURCE_SCRIPTS[(input.keySource ?? "ko").split("-")[0]];
   const fns = (audit?.functions ?? ["t"]).map((f) => f.replace(/[.$]/g, "\\$&")).join("|");
   const callRe = new RegExp(`(?:^|[^\\w.$])(${fns})\\(\\s*`, "g");
@@ -672,7 +714,7 @@ function formatAudit(r, app) {
 
 // packages/node/src/init.ts
 import { existsSync as existsSync6, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname4, join as join4 } from "path";
+import { dirname as dirname4, join as join5 } from "path";
 var none = { ui: true, payment: false, legal: false };
 function initApp(root, opts = {}) {
   const source = opts.source ?? "ko";
@@ -703,15 +745,15 @@ function initApp(root, opts = {}) {
     [config.registry, registry],
     ...[.../* @__PURE__ */ new Set([source, "en"])].map((tag) => [`${config.catalogs}/${tag}/${ns}.json`, {}])
   ];
-  const taken = values.map(([p]) => p).filter((p) => existsSync6(join4(root, p)));
+  const taken = values.map(([p]) => p).filter((p) => existsSync6(join5(root, p)));
   if (taken.length) throw new Error(`already exists: ${taken.join(", ")} (init never overwrites; edit the files instead)`);
   const write = (rel, text) => {
-    mkdirSync2(dirname4(join4(root, rel)), { recursive: true });
-    writeFileSync2(join4(root, rel), text);
+    mkdirSync2(dirname4(join5(root, rel)), { recursive: true });
+    writeFileSync2(join5(root, rel), text);
   };
   for (const [p, v] of values) write(p, `${JSON.stringify(v, null, 2)}
 `);
-  const generated = generatedFiles(loadApp(join4(root, CONFIG_FILE)));
+  const generated = generatedFiles(loadApp(join5(root, CONFIG_FILE)));
   for (const f of generated) write(f.path, f.content);
   return [...values.map(([p]) => p), ...generated.map((f) => f.path)];
 }
@@ -720,7 +762,7 @@ function initApp(root, opts = {}) {
 import { execFileSync } from "child_process";
 import { createHash as createHash2 } from "crypto";
 import { existsSync as existsSync7, readFileSync as readFileSync6 } from "fs";
-import { dirname as dirname5, join as join5 } from "path";
+import { dirname as dirname5, join as join6 } from "path";
 import { fileURLToPath } from "url";
 var CHECK_REPORT_SCHEMA_VERSION = "1.0";
 var cachedVersion;
@@ -728,7 +770,7 @@ function toolVersion() {
   if (cachedVersion) return cachedVersion;
   let dir = dirname5(fileURLToPath(import.meta.url));
   for (; ; ) {
-    const p = join5(dir, "package.json");
+    const p = join6(dir, "package.json");
     if (existsSync7(p)) {
       const pkg = JSON.parse(readFileSync6(p, "utf8"));
       if (pkg.name === "universal-i18n" && pkg.version) return cachedVersion = pkg.version;
@@ -792,7 +834,7 @@ function gitState(app) {
       const paths = [app.root, app.path(app.config.registry), app.catalogDir, ...Object.values(g).filter((v) => typeof v === "string").map(app.path)];
       const n = app.config.nativeStrings;
       if (n) {
-        for (const p of [n.dir, n.iosInfoPlist, n.iosProject]) if (p) paths.push(app.path(p));
+        for (const p of [n.dir, n.iosInfoPlist, n.iosProject, n.androidRes]) if (p) paths.push(app.path(p));
       }
       if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
       dirty = git(cwd, ["status", "--porcelain", "--", ...new Set(paths)]) !== "";
@@ -1066,6 +1108,7 @@ export {
   catalogImportPath,
   generatedFiles,
   runCheck,
+  androidValuesDirs,
   stripComments,
   auditApp,
   auditSources,
