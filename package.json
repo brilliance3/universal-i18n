@@ -21,7 +21,7 @@
     "vitest": "5.0.4"
   },
   "type": "module",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Universal i18n platform: BCP 47 locale logic, i18next translator, React/Expo/Node adapters.",
   "private": true,
   "files": [
