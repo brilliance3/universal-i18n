@@ -38,6 +38,12 @@ export type AppConfig = {
         ignore?: string[];
         functions?: string[];
     };
+    /**
+     * Review record (`universal-i18n review approve`): what a person approved, as digests of the source and the
+     * translation. With it, `check` reports keys of a `reviewed` language whose source changed or whose
+     * translation was edited after approval (errors with --release). Commit this file.
+     */
+    reviewLock?: string;
     /** Native strings per locale (app name, permission prompts): `<dir>/<locale>.json` with required keys. */
     nativeStrings?: {
         dir: string;

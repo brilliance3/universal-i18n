@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/brilliance3/universal-i18n/schemas/review-lock.schema.json",
+  "title": "universal-i18n review lock",
+  "description": "Written by `universal-i18n review approve`, never by hand. Per language, namespace and key (a plural group is one key): sha256 of the source forms and of the translation forms a person approved.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "keySource", "locales"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "keySource": { "type": "string" },
+    "locales": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "text", "approvedAt"],
+            "properties": {
+              "source": { "$ref": "#/$defs/digest" },
+              "text": { "$ref": "#/$defs/digest" },
+              "approvedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+              "by": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": { "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" } }
+}

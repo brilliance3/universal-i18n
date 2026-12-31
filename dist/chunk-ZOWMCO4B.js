@@ -7,7 +7,9 @@ import {
   checkRegistry,
   createRegistry,
   flattenTree,
-  languageFacts
+  languageFacts,
+  placeholdersOf,
+  pluralCategories
 } from "./chunk-E7VWDR3X.js";
 
 // packages/node/src/config.ts
@@ -126,6 +128,11 @@ ${locales.map((l) => `  <locale android:name="${l}"/>`).join("\n")}
 `;
 }
 
+// packages/node/src/review.ts
+import { createHash } from "crypto";
+import { existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3, writeFileSync } from "fs";
+import { dirname as dirname3 } from "path";
+
 // packages/node/src/check.ts
 import { existsSync as existsSync2, readFileSync as readFileSync2 } from "fs";
 import { join as join2 } from "path";
@@ -209,11 +216,184 @@ function runCheck(app, opts = {}) {
       for (const k of n.android ?? []) if (!s.android?.[k]?.trim()) errors.push(`${n.dir}/${tag}.json: android.${k} missing`);
     }
   }
+  const review2 = checkReviewLock(app, opts.release ?? false);
+  errors.push(...review2.errors);
+  notes.push(...review2.notes);
   return { errors, notes };
 }
 
+// packages/node/src/review.ts
+var DIGEST = /^sha256:[0-9a-f]{64}$/;
+var base = (k) => k.replace(PLURAL_SUFFIX, "");
+function groups(tree) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [k, v] of [...flattenTree(tree)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const g = out.get(base(k)) ?? bare();
+    g[k] = v;
+    out.set(base(k), g);
+  }
+  return out;
+}
+var digest = (forms) => `sha256:${createHash("sha256").update(JSON.stringify(Object.entries(forms).sort(([a], [b]) => a < b ? -1 : 1))).digest("hex")}`;
+var usableTree = (t) => t && typeof t === "object" && !Array.isArray(t) ? t : {};
+function missingKeys(tag, src, tgt) {
+  const categories = pluralCategories(tag);
+  const out = /* @__PURE__ */ new Set();
+  for (const [key, forms] of src) {
+    const have = tgt.get(key);
+    const plural = Object.keys(forms).some((k) => PLURAL_SUFFIX.test(k));
+    const complete = !!have && (plural ? categories.every((c) => Object.hasOwn(have, `${key}_${c}`)) : Object.hasOwn(have, key));
+    if (!complete) out.add(key);
+  }
+  return out;
+}
+var recordOf = (lock, tag, ns, key) => {
+  const l = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : void 0;
+  const n = l && Object.hasOwn(l, ns) ? l[ns] : void 0;
+  return n && Object.hasOwn(n, key) ? n[key] : void 0;
+};
+var bare = () => /* @__PURE__ */ Object.create(null);
+function lockPath(app) {
+  const rel = app.config.reviewLock;
+  if (!rel) throw new ReviewSetupError('review needs "reviewLock" in the config, e.g. "reviewLock": "locales/review.lock.json"');
+  return rel;
+}
+var ReviewSetupError = class extends Error {
+};
+function readReviewLock(app) {
+  const rel = lockPath(app);
+  const file = app.path(rel);
+  const empty = { schemaVersion: 1, keySource: app.rawRegistry.keySource, locales: {} };
+  if (!existsSync3(file)) return empty;
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync3(file, "utf8"));
+  } catch (e) {
+    throw new Error(`${rel}: not JSON (${e.message})`);
+  }
+  const obj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const fail = (what) => new Error(`${rel}: ${what}`);
+  if (!obj(raw) || raw.schemaVersion !== 1) throw fail("schemaVersion must be 1");
+  for (const k of Object.keys(raw)) if (!["schemaVersion", "keySource", "locales"].includes(k)) throw fail(`unknown field ${k}`);
+  if (raw.keySource !== app.rawRegistry.keySource) throw fail(`keySource ${String(raw.keySource)} is not the registry's ${app.rawRegistry.keySource}`);
+  if (!obj(raw.locales)) throw fail("locales must be an object");
+  for (const [tag, nss] of Object.entries(raw.locales)) {
+    if (!obj(nss)) throw fail(`${tag} must be an object`);
+    for (const [ns, keys] of Object.entries(nss)) {
+      if (!obj(keys)) throw fail(`${tag}/${ns} must be an object`);
+      for (const [key, r] of Object.entries(keys)) {
+        const ok = obj(r) && typeof r.source === "string" && DIGEST.test(r.source) && typeof r.text === "string" && DIGEST.test(r.text) && typeof r.approvedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.approvedAt) && (r.by === void 0 || typeof r.by === "string") && Object.keys(r).every((f) => ["source", "text", "approvedAt", "by"].includes(f));
+        if (!ok) throw fail(`bad record ${tag}/${ns}: ${key}`);
+      }
+    }
+  }
+  const l = raw;
+  return l;
+}
+function reviewState(app, tag, lock = readReviewLock(app)) {
+  const source = app.rawRegistry.keySource;
+  const style = app.config.interpolation ?? "single";
+  const critical = new Set(app.config.critical ?? []);
+  const tasks = [];
+  const obsolete = [];
+  let reviewed = 0;
+  for (const ns of app.namespaces) {
+    const srcTree = app.readNs(source, ns) ?? {};
+    const src = groups(srcTree);
+    const tgt = groups(usableTree(app.readNs(tag, ns)));
+    const lacking = missingKeys(tag, src, tgt);
+    for (const [key, forms] of src) {
+      const current = tgt.get(key) ?? null;
+      const rec = recordOf(lock, tag, ns, key);
+      let reason = null;
+      if (lacking.has(key) || !current) reason = "missing";
+      else if (!rec) reason = "never-reviewed";
+      else if (rec.source !== digest(forms)) reason = "source-changed";
+      else if (rec.text !== digest(current)) reason = "edited";
+      if (reason) tasks.push({ ns, key, reason, sourceChanged: !!rec && rec.source !== digest(forms), critical: critical.has(ns), source: forms, current, placeholders: placeholdersOf(Object.values(forms).join(" "), style).filter((p) => p !== "count") });
+      else reviewed++;
+    }
+  }
+  const records = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : {};
+  for (const ns of Object.keys(records)) {
+    const src = app.namespaces.includes(ns) ? groups(app.readNs(source, ns) ?? {}) : /* @__PURE__ */ new Map();
+    for (const key of Object.keys(records[ns])) if (!src.has(key)) obsolete.push(`${ns}.${key}`);
+  }
+  tasks.sort((x, y) => x.ns === y.ns ? x.key < y.key ? -1 : 1 : x.ns < y.ns ? -1 : 1);
+  return { tasks, reviewed, obsolete };
+}
+function checkReviewLock(app, release) {
+  const errors = [];
+  const notes = [];
+  if (!app.config.reviewLock) return { errors, notes };
+  let lock;
+  try {
+    lock = readReviewLock(app);
+  } catch (e) {
+    return { errors: [e.message], notes };
+  }
+  for (const entry of app.registry.locales) {
+    if (entry.tag === app.rawRegistry.keySource) continue;
+    const st = entry.reviewStatus === "reviewed" ? reviewState(app, entry.tag, lock) : null;
+    if (st) {
+      const open = st.tasks.filter((t) => t.reason !== "missing");
+      const n = (r) => open.filter((t) => t.reason === r).length;
+      const text = { "source-changed": "source changed since review", edited: "edited after review", "never-reviewed": "never reviewed" };
+      if (release) for (const t of open) errors.push(`${entry.tag}/${t.ns}: ${t.key} ${text[t.reason]}`);
+      else if (open.length) notes.push(`${entry.tag}: ${open.length} key(s) need review (${n("source-changed")} source changed, ${n("edited")} edited after review, ${n("never-reviewed")} never reviewed): universal-i18n review brief ${entry.tag}`);
+    }
+    const obsolete = st ? st.obsolete : reviewState(app, entry.tag, lock).obsolete;
+    if (obsolete.length) notes.push(`${entry.tag}: ${obsolete.length} review record(s) for keys no longer in the source (${obsolete.join(", ")}): run universal-i18n review approve ${entry.tag}`);
+  }
+  return { errors, notes };
+}
+function approveReview(app, tag, opts = {}) {
+  const source = app.rawRegistry.keySource;
+  if (tag === source) throw new ReviewSetupError(`${tag} is the key source: there is nothing to review`);
+  if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
+  const scope = opts.namespaces?.length ? [...new Set(opts.namespaces)] : app.namespaces;
+  for (const ns of scope) if (!app.namespaces.includes(ns)) throw new ReviewSetupError(`${ns} is not a namespace of the key source`);
+  const lock = readReviewLock(app);
+  const errors = [];
+  for (const ns of scope) {
+    const tgt = app.readNs(tag, ns);
+    if (tgt) errors.push(...analyzeNamespace(tag, ns, app.readNs(source, ns) ?? {}, tgt, validateOptions(app)).errors);
+  }
+  if (errors.length) return { approved: 0, errors };
+  const today = opts.today ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const prev = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : {};
+  const next = bare();
+  let approved = 0;
+  if (opts.namespaces?.length) {
+    for (const ns of Object.keys(prev)) if (!scope.includes(ns)) next[ns] = prev[ns];
+  }
+  for (const ns of scope) {
+    const srcTree = app.readNs(source, ns) ?? {};
+    const src = groups(srcTree);
+    const tgt = groups(usableTree(app.readNs(tag, ns)));
+    const lacking = missingKeys(tag, src, tgt);
+    const recs = bare();
+    for (const [key, forms] of src) {
+      const current = tgt.get(key);
+      if (!current || lacking.has(key)) continue;
+      const rec = { source: digest(forms), text: digest(current) };
+      const old = recordOf(lock, tag, ns, key);
+      recs[key] = old && old.source === rec.source && old.text === rec.text ? old : { ...rec, approvedAt: today, ...opts.by ? { by: opts.by } : {} };
+      approved++;
+    }
+    if (Object.keys(recs).length) next[ns] = recs;
+  }
+  lock.locales[tag] = next;
+  const file = app.path(lockPath(app));
+  mkdirSync(dirname3(file), { recursive: true });
+  const sorted = (o, depth) => depth === 0 ? o : Object.fromEntries(Object.keys(o).sort().map((k) => [k, sorted(o[k], depth - 1)]));
+  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted(lock.locales, 3) }, null, 2)}
+`);
+  return { approved, errors };
+}
+
 // packages/node/src/audit.ts
-import { existsSync as existsSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, statSync } from "fs";
+import { existsSync as existsSync4, readdirSync as readdirSync2, readFileSync as readFileSync4, statSync } from "fs";
 import { join as join3, relative as relative2, sep } from "path";
 var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css"];
 var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".less"];
@@ -268,13 +448,13 @@ var lineAt = (text, index) => text.slice(0, index).split("\n").length;
 function suggestKey(file, text) {
   const words = text.match(/[A-Za-z][A-Za-z0-9]*/g)?.slice(0, 4);
   if (!words?.length) return void 0;
-  const base = file.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
-  const ns = base.charAt(0).toLowerCase() + base.slice(1);
+  const base2 = file.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+  const ns = base2.charAt(0).toLowerCase() + base2.slice(1);
   const key = words.map((w, i) => i === 0 ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
   return `${ns}.${key}`;
 }
 function walk(dir, exts, out = []) {
-  if (!existsSync3(dir)) return out;
+  if (!existsSync4(dir)) return out;
   for (const f of readdirSync2(dir)) {
     const p = join3(dir, f);
     if (statSync(p).isDirectory()) {
@@ -319,7 +499,7 @@ function auditSources(input) {
   const texts = [];
   const dynamicPrefixes = [];
   for (const { abs, rel } of files) {
-    const original = readFileSync3(abs, "utf8");
+    const original = readFileSync4(abs, "utf8");
     const isCss = CSS.test(rel);
     const code = stripComments(original, isCss);
     texts.push(code);
@@ -433,8 +613,8 @@ function formatAudit(r, app) {
 }
 
 // packages/node/src/init.ts
-import { existsSync as existsSync4, mkdirSync, writeFileSync } from "fs";
-import { dirname as dirname3, join as join4 } from "path";
+import { existsSync as existsSync5, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname4, join as join4 } from "path";
 var none = { ui: true, payment: false, legal: false };
 function initApp(root, opts = {}) {
   const source = opts.source ?? "ko";
@@ -465,11 +645,11 @@ function initApp(root, opts = {}) {
     [config.registry, registry],
     ...[.../* @__PURE__ */ new Set([source, "en"])].map((tag) => [`${config.catalogs}/${tag}/${ns}.json`, {}])
   ];
-  const taken = values.map(([p]) => p).filter((p) => existsSync4(join4(root, p)));
+  const taken = values.map(([p]) => p).filter((p) => existsSync5(join4(root, p)));
   if (taken.length) throw new Error(`already exists: ${taken.join(", ")} (init never overwrites; edit the files instead)`);
   const write = (rel, text) => {
-    mkdirSync(dirname3(join4(root, rel)), { recursive: true });
-    writeFileSync(join4(root, rel), text);
+    mkdirSync2(dirname4(join4(root, rel)), { recursive: true });
+    writeFileSync2(join4(root, rel), text);
   };
   for (const [p, v] of values) write(p, `${JSON.stringify(v, null, 2)}
 `);
@@ -480,22 +660,22 @@ function initApp(root, opts = {}) {
 
 // packages/node/src/report.ts
 import { execFileSync } from "child_process";
-import { createHash } from "crypto";
-import { existsSync as existsSync5, readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname4, join as join5 } from "path";
+import { createHash as createHash2 } from "crypto";
+import { existsSync as existsSync6, readFileSync as readFileSync5 } from "fs";
+import { dirname as dirname5, join as join5 } from "path";
 import { fileURLToPath } from "url";
 var CHECK_REPORT_SCHEMA_VERSION = "1.0";
 var cachedVersion;
 function toolVersion() {
   if (cachedVersion) return cachedVersion;
-  let dir = dirname4(fileURLToPath(import.meta.url));
+  let dir = dirname5(fileURLToPath(import.meta.url));
   for (; ; ) {
     const p = join5(dir, "package.json");
-    if (existsSync5(p)) {
-      const pkg = JSON.parse(readFileSync4(p, "utf8"));
+    if (existsSync6(p)) {
+      const pkg = JSON.parse(readFileSync5(p, "utf8"));
       if (pkg.name === "universal-i18n" && pkg.version) return cachedVersion = pkg.version;
     }
-    const up = dirname4(dir);
+    const up = dirname5(dir);
     if (up === dir) throw new Error("universal-i18n: package.json not found next to the installed files");
     dir = up;
   }
@@ -553,6 +733,7 @@ function gitState(app) {
       const g = app.config.generated ?? {};
       const paths = [app.root, app.path(app.config.registry), app.catalogDir, ...Object.values(g).filter((v) => typeof v === "string").map(app.path)];
       if (app.config.nativeStrings) paths.push(app.path(app.config.nativeStrings.dir));
+      if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
       dirty = git(cwd, ["status", "--porcelain", "--", ...new Set(paths)]) !== "";
     } catch {
       dirty = null;
@@ -570,8 +751,8 @@ function versionOrNull() {
   }
 }
 function finish(body, now) {
-  const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
-  return { ...body, generatedAt: now.toISOString(), contentDigest: `sha256:${digest}` };
+  const digest2 = createHash2("sha256").update(JSON.stringify(body)).digest("hex");
+  return { ...body, generatedAt: now.toISOString(), contentDigest: `sha256:${digest2}` };
 }
 var RUNTIME = { screens: "not-run", devices: "not-run" };
 var RUNTIME_NOTE = "check reads catalog files only: screens, layout and devices were not run";
@@ -639,9 +820,9 @@ function checkErrorReport(message, opts = {}) {
 }
 
 // packages/node/src/cli.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname5, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+import { existsSync as existsSync7, mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "fs";
+import { dirname as dirname6, resolve as resolve2 } from "path";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
@@ -674,7 +855,7 @@ function main(argv, cwd = process.cwd()) {
     return 0;
   }
   const configPath = opt("config") ?? CONFIG_FILE;
-  if (cmd === "audit" && !opt("config") && !existsSync6(resolve2(cwd, configPath))) {
+  if (cmd === "audit" && !opt("config") && !existsSync7(resolve2(cwd, configPath))) {
     const source = opt("source") ?? "ko";
     if (!languageFacts(source)) {
       console.error(`universal-i18n audit: --source ${source} is not in the 39-language list`);
@@ -696,11 +877,12 @@ function main(argv, cwd = process.cwd()) {
     return 2;
   }
   if (cmd === "audit") return printAudit(auditApp(app), rest);
+  if (cmd === "review") return review(app, rest);
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
-      mkdirSync2(dirname5(p), { recursive: true });
-      writeFileSync2(p, f.content);
+      mkdirSync3(dirname6(p), { recursive: true });
+      writeFileSync3(p, f.content);
       console.log(`wrote ${f.path}`);
     }
     return 0;
@@ -744,6 +926,65 @@ i18n audit failed (strict): ${r.blocking} hard-coded text(s)`);
   }
   return 0;
 }
+function review(app, rest) {
+  const args = rest.filter((a, i) => a !== "--config" && rest[i - 1] !== "--config");
+  const [sub, tag, ...flags] = args;
+  const bad = (m) => {
+    console.error(`universal-i18n review: ${m}`);
+    console.error(USAGE);
+    return 2;
+  };
+  if (sub !== "brief" && sub !== "approve" || !tag || tag.startsWith("--")) return bad("expected brief <locale> or approve <locale>");
+  const namespaces = [];
+  let by;
+  let json = false;
+  for (let i = 0; i < flags.length; i++) {
+    const f = flags[i];
+    if (sub === "brief" && f === "--json") json = true;
+    else if (sub === "approve" && (f === "--ns" || f === "--by")) {
+      const v = flags[++i];
+      if (!v || v.startsWith("--")) return bad(`${f} needs a value`);
+      if (f === "--ns") {
+        if (!namespaces.includes(v)) namespaces.push(v);
+      } else if (by !== void 0) return bad("--by given twice");
+      else by = v;
+    } else return bad(`unknown option ${f}`);
+  }
+  try {
+    if (sub === "brief") {
+      if (!app.registry.entry(tag)) throw new ReviewSetupError(`${tag} is not in the registry`);
+      const st = reviewState(app, tag, readReviewLock(app));
+      if (json) {
+        console.log(JSON.stringify({ schemaVersion: "1.0", kind: "universal-i18n.review-brief", locale: tag, keySource: app.rawRegistry.keySource, reviewed: st.reviewed, tasks: st.tasks, obsolete: st.obsolete }, null, 2));
+      } else {
+        console.log(`${tag}: ${st.tasks.length} key(s) to translate or review, ${st.reviewed} reviewed`);
+        const forms = (f) => Object.entries(f).map(([k, v]) => `${k}: ${v}`).join(" | ");
+        for (const t of st.tasks) {
+          const why = [t.reason, ...t.reason === "missing" && t.sourceChanged ? ["source changed since review"] : [], ...t.critical ? ["critical"] : []].join(", ");
+          console.log(`- ${t.ns}.${t.key} (${why})${t.placeholders.length ? ` keep {${t.placeholders.join("} {")}}` : ""}
+    source: ${forms(t.source)}${t.current ? `
+    now:    ${forms(t.current)}` : ""}`);
+        }
+        if (st.obsolete.length) console.log(`obsolete review records: ${st.obsolete.join(", ")}`);
+      }
+      return 0;
+    }
+    const r = approveReview(app, tag, { namespaces, by });
+    if (r.errors.length) {
+      console.error(r.errors.join("\n"));
+      console.error(`
+nothing approved: fix the ${r.errors.length} problem(s) above first`);
+      return 1;
+    }
+    console.log(`approved ${r.approved} key(s) of ${tag}${namespaces.length ? ` (${namespaces.join(", ")})` : ""} in ${app.config.reviewLock}`);
+    const status = app.registry.entry(tag).reviewStatus;
+    if (status !== "reviewed") console.log(`note: ${tag} is still "${status}" in the registry; set reviewStatus to "reviewed" there when the whole language has been reviewed`);
+    return 0;
+  } catch (e) {
+    console.error(`universal-i18n review: ${e.message}`);
+    return e instanceof ReviewSetupError ? 2 : 1;
+  }
+}
 
 export {
   CONFIG_FILE,
@@ -753,6 +994,11 @@ export {
   supportedLocales,
   renderSupportedLocales,
   renderAndroidLocaleConfig,
+  ReviewSetupError,
+  readReviewLock,
+  reviewState,
+  checkReviewLock,
+  approveReview,
   validateOptions,
   catalogImportPath,
   generatedFiles,

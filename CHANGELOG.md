@@ -19,6 +19,15 @@ Fixed:
 
 Unchanged: `check` without `--json` prints the same lines (the Orchestrator reads `i18n check passed`), and `audit --json`.
 
+Added (BADS master spec I18-03, localization delta):
+
+- Config `reviewLock` (opt-in) and the file it names, written by `universal-i18n review approve <lang> [--ns <ns>]... [--by <name>]`: digests of the source and of the approved translation per key ([`schemas/review-lock.schema.json`](schemas/review-lock.schema.json)). Approval is refused when any text in scope is broken, so a changed placeholder cannot be approved; approvals out of scope or unchanged are kept as they were.
+- `check` with `reviewLock`: for a `reviewed` language, `source changed since review`, `edited after review` and `never reviewed` are errors with `--release`, a note otherwise; review records of removed keys are noted.
+- `universal-i18n review brief <lang> [--json]`: the translation and review tasks with source text, current text, placeholders and critical flag ([`schemas/review-brief.schema.json`](schemas/review-brief.schema.json)).
+- Node API: `approveReview`, `checkReviewLock`, `readReviewLock`, `reviewState`, `ReviewSetupError` and their types. 
+
+Unchanged without `reviewLock`. `check --json` includes the review lock in `worktreeDirty`.
+
 ## 0.2.3
 
 Fixed:

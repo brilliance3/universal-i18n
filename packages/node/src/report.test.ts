@@ -228,4 +228,17 @@ describe('check --json: review findings', () => {
     };
     expect(digest()).toBe(digest());
   });
+
+  it('an edited review lock outside the app folder makes the report dirty', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ui18n-lock-'));
+    cpSync(app(), join(repo, 'app'), { recursive: true });
+    writeJson(repo, 'app/universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], reviewLock: '../review/lock.json' });
+    expect(run(['review', 'approve', 'en'], join(repo, 'app')).code).toBe(0);
+    commitAll(repo);
+    expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(false);
+    const lock = JSON.parse(readFileSync(join(repo, 'review/lock.json'), 'utf8'));
+    lock.locales.en.game.start.by = 'someone';
+    writeJson(repo, 'review/lock.json', lock);
+    expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(true);
+  });
 });
