@@ -16,6 +16,7 @@
   "tagStatus": "not pushed: the owner pushes it after merging",
   "repository": "https://github.com/brilliance3/universal-i18n",
   "branch": "claude/elegant-brahmagupta-rq3g9z",
+  "pullRequest": "https://github.com/brilliance3/universal-i18n/pull/13",
   "codeCommit": "e8ec6d53ce48",
   "entry": "dist/cli.js",
   "entrySha256": "85a752eb4ad0e89e304c90f8a71f2cd3013cd34451c2faaf21e263adf02c5659",
@@ -57,7 +58,7 @@
 
 ## 4. PR과 병합 상태
 
-- universal-i18n: 통합 PR 1개가 열려 있고 **병합 안 됨**. 번호는 PR 목록에서 확인합니다(`head = claude/elegant-brahmagupta-rq3g9z`).
+- universal-i18n: [brilliance3/universal-i18n#13](https://github.com/brilliance3/universal-i18n/pull/13) (`claude/elegant-brahmagupta-rq3g9z` → `main`) 열림, **병합 안 됨**.
 - BO PR #4 (`claude/lock-universal-i18n-0.3.0`, 0.3.0 잠금): 열림, **병합 안 됨**.
   - GitHub CI는 Actions 예산 제한으로 실행되지 않았습니다(“The job was not started because an Actions budget…”).
   - 2026-12-31 기준 BO 기본 브랜치 `51a09b0`(#5 병합 후)와 충돌 없이 병합됨을 로컬에서 확인했습니다.
