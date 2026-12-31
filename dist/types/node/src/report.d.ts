@@ -1,7 +1,7 @@
 import type { LoadedApp } from './config.js';
 export declare const CHECK_REPORT_SCHEMA_VERSION = "1.1";
 /** Why a registered language cannot be released yet (see localeCoverage). */
-export type ReleaseBlocker = 'not-active' | 'unreviewed' | 'missing-keys' | 'critical-missing' | 'broken-text' | 'review-outdated';
+export type ReleaseBlocker = 'not-active' | 'unreviewed' | 'missing-keys' | 'critical-missing' | 'broken-text' | 'review-outdated' | 'catalog-files' | 'release-check-failed';
 export type LocaleCoverage = {
     tag: string;
     tier: string;
@@ -64,7 +64,10 @@ export type CheckReport = {
 };
 /** The version of this installed package: the nearest package.json named universal-i18n above this module. */
 export declare function toolVersion(): string;
-/** Source texts used by more than one key, as text → `ns:key` list. */
+/**
+ * Source texts used by more than one key, as text → `ns:key` list. The plural forms of one key are one
+ * key, compared by their `_other` form (`x_one` and `x_other` sharing a text is not a duplicate).
+ */
 export declare function sourceDuplicates(app: LoadedApp): Map<string, string[]>;
 /** Findings that need a person to judge: translations equal to the source, and one source text translated differently. */
 export declare function translationQuality(app: LoadedApp, tag: string, duplicates?: Map<string, string[]>): {
@@ -80,7 +83,10 @@ export declare function translationQuality(app: LoadedApp, tag: string, duplicat
  * text the source or reviewed (machine and draft never are), complete, without broken text, and with a
  * review lock, unchanged since a person approved it.
  */
-export declare function localeCoverage(app: LoadedApp): LocaleCoverage[];
+export declare function localeCoverage(app: LoadedApp, opts?: {
+    releaseErrors?: string[];
+    duplicates?: Map<string, string[]>;
+}): LocaleCoverage[];
 /** The machine-readable result of `check`: the same errors and exit decision, plus coverage and provenance. */
 export declare function checkReport(app: LoadedApp, opts?: {
     release?: boolean;

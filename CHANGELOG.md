@@ -6,10 +6,12 @@ Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each ap
 
 Added:
 
-- Registered vs release-ready languages: `check --json` (schema **1.1**, additive: every 1.0 field is unchanged) lists `locales.releaseReady` and, per language, `releaseReady` and `releaseBlockers` (`not-active`, `unreviewed`, `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`). Machine and draft text are never release-ready.
+- Registered vs release-ready languages: `check --json` (schema **1.1**, additive: every 1.0 field keeps its meaning; a consumer pinning `"1.0"` must accept `1.x`) lists `locales.releaseReady` and, per language, `releaseReady` and `releaseBlockers` (`not-active`, `unreviewed`, `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`, `catalog-files`, `release-check-failed`). Release-ready needs the release check to pass for that language, with or without `--release`. Machine and draft text are never release-ready.
 - Texts for a person to judge, counted per language and never failing `check`: `sameAsSource` (translation identical to source text with words in it) and `inconsistent` (one source text translated differently under different keys); `sourceDuplicates` counts source texts used by several keys.
 - `universal-i18n report [--release] [<lang>]`: the per-language completeness table, and with a language the texts behind its counts.
 - Node API: `formatLocaleReport`, `formatLocaleDetail`, `translationQuality`, `sourceDuplicates`, type `ReleaseBlocker`.
+
+Fixed: plain `check` names a catalog that is not JSON (exit 2) instead of printing a stack trace.
 
 Unchanged: `check` without `--json`, `audit --json`, exit codes.
 

@@ -218,10 +218,12 @@
                 "missing-keys",
                 "critical-missing",
                 "broken-text",
-                "review-outdated"
+                "review-outdated",
+                "catalog-files",
+                "release-check-failed"
               ]
             },
-            "description": "Why the language is not release-ready; empty when it is."
+            "description": "Why the language is not release-ready; empty when it is. catalog-files: a namespace file of the key source is missing, or an unknown one is present. release-check-failed: check --release reports an error naming this language, or one naming no language (with or without --release)."
           }
         }
       }

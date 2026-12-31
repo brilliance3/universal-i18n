@@ -786,12 +786,15 @@ function hasWords(text, style) {
   return /\p{L}{2,}/u.test(rest.replace(/\{\{?[^}]*\}?\}/g, " "));
 }
 var usableTree2 = (t) => t && typeof t === "object" && !Array.isArray(t) ? t : null;
+var PLURAL_FORM = /_(?:zero|one|two|few|many|other)$/;
 function sourceDuplicates(app) {
   const source = app.rawRegistry.keySource;
   const byText = /* @__PURE__ */ new Map();
   for (const ns of app.namespaces) {
-    for (const [k, v] of flattenTree(usableTree2(app.readNs(source, ns)) ?? {})) {
+    const flat = flattenTree(usableTree2(app.readNs(source, ns)) ?? {});
+    for (const [k, v] of flat) {
       if (!v.trim()) continue;
+      if (PLURAL_FORM.test(k) && !k.endsWith("_other") && flat.has(k.replace(PLURAL_FORM, "_other"))) continue;
       const list = byText.get(v) ?? [];
       list.push(`${ns}:${k}`);
       byText.set(v, list);
@@ -823,12 +826,15 @@ function translationQuality(app, tag, duplicates = sourceDuplicates(app)) {
   }
   return { sameAsSource, inconsistent };
 }
-function localeCoverage(app) {
+function localeCoverage(app, opts = {}) {
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
   const critical = new Set(app.config.critical ?? []);
-  const duplicates = sourceDuplicates(app);
+  const duplicates = opts.duplicates ?? sourceDuplicates(app);
   const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
+  const releaseErrors = opts.releaseErrors ?? runCheck(app, { release: true }).errors;
+  const tags = app.registry.locales.map((l) => l.tag);
+  const named = releaseErrors.map((e) => tags.filter((t) => namesTag(e, t)));
   return app.registry.locales.map((entry) => {
     const files = app.listNs(entry.tag) ?? [];
     let keys = 0;
@@ -836,10 +842,14 @@ function localeCoverage(app) {
     let criticalMissing = 0;
     let problems = 0;
     for (const ns of app.namespaces) {
-      const src = app.readNs(source, ns) ?? {};
+      const raw = app.readNs(source, ns);
+      const src = usableTree2(raw) ?? {};
       const nsKeys = analyzeNamespace(source, ns, src, src, vopts).total;
       keys += nsKeys;
-      if (entry.tag === source) continue;
+      if (entry.tag === source) {
+        if (!usableTree2(raw)) problems += 1;
+        continue;
+      }
       const tgt = files.includes(ns) ? app.readNs(entry.tag, ns) : void 0;
       const usable = !!tgt && typeof tgt === "object" && !Array.isArray(tgt);
       const a = analyzeNamespace(entry.tag, ns, src, usable ? tgt : {}, vopts);
@@ -855,10 +865,12 @@ function localeCoverage(app) {
     if (missing) blockers.push("missing-keys");
     if (criticalMissing) blockers.push("critical-missing");
     if (problems) blockers.push("broken-text");
+    if (!app.namespaces.length || app.namespaces.some((ns) => !files.includes(ns)) || files.some((f) => !app.namespaces.includes(f))) blockers.push("catalog-files");
     if (app.config.reviewLock && entry.tag !== source && entry.reviewStatus === "reviewed") {
       const outdated = lock ? safe(() => reviewState(app, entry.tag, lock).tasks.some((t) => t.reason !== "missing")) : true;
       if (outdated !== false) blockers.push("review-outdated");
     }
+    if (named.some((n) => n.length === 0 || n.includes(entry.tag))) blockers.push("release-check-failed");
     return {
       tag: entry.tag,
       tier: entry.tier,
@@ -876,6 +888,10 @@ function localeCoverage(app) {
       releaseBlockers: blockers
     };
   });
+}
+function namesTag(error, tag) {
+  const t = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${t}[:/]|/${t}(?:[/ ]|\\.json)|\\.${t}\\.json|has no ${t} text|for ${t} \\(|lacks (?:[^ ,]+, )*${t}(?:,|$)`).test(error);
 }
 function safe(f) {
   try {
@@ -933,8 +949,9 @@ function checkReport(app, opts = {}) {
   const tags = (f) => reg.filter(f).map((l) => l.tag);
   const git2 = gitState(app);
   const version = versionOrNull();
-  const coverage = localeCoverage(app);
-  const limitations = [RUNTIME_NOTE, "sameAsSource and inconsistent are counts for a person to judge; they never fail check"];
+  const duplicates = sourceDuplicates(app);
+  const coverage = localeCoverage(app, { releaseErrors: release ? errors : void 0, duplicates });
+  const limitations = [RUNTIME_NOTE];
   if (version === null) limitations.push("the installed package has no package.json: version unknown");
   if (git2.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
   else if (git2.dirty) limitations.push("uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly");
@@ -959,7 +976,7 @@ function checkReport(app, opts = {}) {
         disabled: tags((l) => l.status === "disabled"),
         releaseReady: coverage.filter((c) => c.releaseReady).map((c) => c.tag)
       },
-      sourceDuplicates: sourceDuplicates(app).size,
+      sourceDuplicates: duplicates.size,
       coverage,
       critical: app.config.critical ?? [],
       runtime: RUNTIME,
@@ -998,7 +1015,9 @@ var BLOCKER_TEXT = {
   "missing-keys": "missing keys",
   "critical-missing": "critical keys missing",
   "broken-text": "broken text",
-  "review-outdated": "changed since review"
+  "review-outdated": "not approved since its last change (review lock)",
+  "catalog-files": "namespace files missing or unknown",
+  "release-check-failed": "release check errors"
 };
 function formatLocaleReport(r) {
   const pct = (c) => c.keys ? `${Math.floor(c.translated / c.keys * 1e3) / 10}%` : "-";
@@ -1137,7 +1156,14 @@ function main(argv, cwd = process.cwd()) {
       console.log(JSON.stringify(report, null, 2));
       return report.status === "pass" ? 0 : 1;
     }
-    const { errors, notes } = runCheck(app, { release });
+    let result;
+    try {
+      result = runCheck(app, { release });
+    } catch (e) {
+      console.error(`universal-i18n: ${relativeTo(e.message)}`);
+      return 2;
+    }
+    const { errors, notes } = result;
     for (const n of notes) console.log(`note: ${n}`);
     if (errors.length) {
       console.error(errors.join("\n"));

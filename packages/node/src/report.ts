@@ -17,7 +17,9 @@ export type ReleaseBlocker =
   | 'missing-keys'
   | 'critical-missing'
   | 'broken-text'
-  | 'review-outdated';
+  | 'review-outdated'
+  | 'catalog-files'
+  | 'release-check-failed';
 
 export type LocaleCoverage = {
   tag: string;
@@ -94,13 +96,20 @@ function hasWords(text: string, style: InterpolationStyle): boolean {
 
 const usableTree = (t: unknown): Tree | null => (t && typeof t === 'object' && !Array.isArray(t) ? (t as Tree) : null);
 
-/** Source texts used by more than one key, as text → `ns:key` list. */
+const PLURAL_FORM = /_(?:zero|one|two|few|many|other)$/;
+
+/**
+ * Source texts used by more than one key, as text → `ns:key` list. The plural forms of one key are one
+ * key, compared by their `_other` form (`x_one` and `x_other` sharing a text is not a duplicate).
+ */
 export function sourceDuplicates(app: LoadedApp): Map<string, string[]> {
   const source = app.rawRegistry.keySource;
   const byText = new Map<string, string[]>();
   for (const ns of app.namespaces) {
-    for (const [k, v] of flattenTree(usableTree(app.readNs(source, ns)) ?? {})) {
+    const flat = flattenTree(usableTree(app.readNs(source, ns)) ?? {});
+    for (const [k, v] of flat) {
       if (!v.trim()) continue;
+      if (PLURAL_FORM.test(k) && !k.endsWith('_other') && flat.has(k.replace(PLURAL_FORM, '_other'))) continue;
       const list = byText.get(v) ?? [];
       list.push(`${ns}:${k}`);
       byText.set(v, list);
@@ -141,12 +150,16 @@ export function translationQuality(app: LoadedApp, tag: string, duplicates = sou
  * text the source or reviewed (machine and draft never are), complete, without broken text, and with a
  * review lock, unchanged since a person approved it.
  */
-export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
+export function localeCoverage(app: LoadedApp, opts: { releaseErrors?: string[]; duplicates?: Map<string, string[]> } = {}): LocaleCoverage[] {
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
   const critical = new Set(app.config.critical ?? []);
-  const duplicates = sourceDuplicates(app);
+  const duplicates = opts.duplicates ?? sourceDuplicates(app);
   const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
+  // Release-ready always means the release check passes for that language, with or without --release.
+  const releaseErrors = opts.releaseErrors ?? runCheck(app, { release: true }).errors;
+  const tags = app.registry.locales.map((l) => l.tag);
+  const named = releaseErrors.map((e) => tags.filter((t) => namesTag(e, t)));
   return app.registry.locales.map((entry) => {
     const files = app.listNs(entry.tag) ?? [];
     let keys = 0;
@@ -154,14 +167,18 @@ export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
     let criticalMissing = 0;
     let problems = 0;
     for (const ns of app.namespaces) {
-      const src = app.readNs(source, ns) ?? {};
+      const raw = app.readNs(source, ns);
+      const src = usableTree(raw) ?? {};
       // Keys always come from the source, so every language has the same denominator.
       const nsKeys = analyzeNamespace(source, ns, src, src, vopts).total;
       keys += nsKeys;
-      if (entry.tag === source) continue;
+      if (entry.tag === source) {
+        if (!usableTree(raw)) problems += 1;
+        continue;
+      }
       const tgt: unknown = files.includes(ns) ? app.readNs(entry.tag, ns) : undefined;
       const usable = !!tgt && typeof tgt === 'object' && !Array.isArray(tgt);
-      const a = analyzeNamespace(entry.tag, ns, src, usable ? tgt : {}, vopts);
+      const a = analyzeNamespace(entry.tag, ns, src, usable ? (tgt as Tree) : {}, vopts);
       missing += a.missingKeys;
       if (critical.has(ns)) criticalMissing += a.missingKeys;
       if (usable) problems += a.errors.length;
@@ -174,11 +191,15 @@ export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
     if (missing) blockers.push('missing-keys');
     if (criticalMissing) blockers.push('critical-missing');
     if (problems) blockers.push('broken-text');
+    // Every namespace file of the source, and nothing else (an empty namespace still needs its file).
+    if (!app.namespaces.length || app.namespaces.some((ns) => !files.includes(ns)) || files.some((f) => !app.namespaces.includes(f))) blockers.push('catalog-files');
     if (app.config.reviewLock && entry.tag !== source && entry.reviewStatus === 'reviewed') {
       // An unreadable lock cannot vouch for anything (check reports it as an error).
       const outdated = lock ? safe(() => reviewState(app, entry.tag, lock).tasks.some((t) => t.reason !== 'missing')) : true;
       if (outdated !== false) blockers.push('review-outdated');
     }
+    // An error naming this language, or naming no registered language (it may concern any of them).
+    if (named.some((n) => n.length === 0 || n.includes(entry.tag))) blockers.push('release-check-failed');
     return {
       tag: entry.tag,
       tier: entry.tier,
@@ -196,6 +217,12 @@ export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
       releaseBlockers: blockers,
     };
   });
+}
+
+/** Whether a check error is about this language: `ko: …`, `…/ko/…`, `…/ko.json`, `ui.ko.json`, `has no ko text`, `for ko (`, `lacks …, ko`. */
+function namesTag(error: string, tag: string): boolean {
+  const t = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^${t}[:/]|/${t}(?:[/ ]|\\.json)|\\.${t}\\.json|has no ${t} text|for ${t} \\(|lacks (?:[^ ,]+, )*${t}(?:,|$)`).test(error);
 }
 
 function safe<T>(f: () => T): T | null {
@@ -265,8 +292,9 @@ export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Dat
   const tags = (f: (l: (typeof reg)[number]) => boolean) => reg.filter(f).map((l) => l.tag);
   const git = gitState(app);
   const version = versionOrNull();
-  const coverage = localeCoverage(app);
-  const limitations = [RUNTIME_NOTE, 'sameAsSource and inconsistent are counts for a person to judge; they never fail check'];
+  const duplicates = sourceDuplicates(app);
+  const coverage = localeCoverage(app, { releaseErrors: release ? errors : undefined, duplicates });
+  const limitations = [RUNTIME_NOTE];
   if (version === null) limitations.push('the installed package has no package.json: version unknown');
   if (git.commit === null) limitations.push('not a git checkout holding the registry (or git unavailable): no commit recorded');
   else if (git.dirty) limitations.push('uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly');
@@ -291,7 +319,7 @@ export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Dat
         disabled: tags((l) => l.status === 'disabled'),
         releaseReady: coverage.filter((c) => c.releaseReady).map((c) => c.tag),
       },
-      sourceDuplicates: sourceDuplicates(app).size,
+      sourceDuplicates: duplicates.size,
       coverage,
       critical: app.config.critical ?? [],
       runtime: RUNTIME,
@@ -333,7 +361,9 @@ const BLOCKER_TEXT: Record<ReleaseBlocker, string> = {
   'missing-keys': 'missing keys',
   'critical-missing': 'critical keys missing',
   'broken-text': 'broken text',
-  'review-outdated': 'changed since review',
+  'review-outdated': 'not approved since its last change (review lock)',
+  'catalog-files': 'namespace files missing or unknown',
+  'release-check-failed': 'release check errors',
 };
 
 /** The per-language completeness table of `universal-i18n report` (Markdown). */

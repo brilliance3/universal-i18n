@@ -125,7 +125,15 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
       console.log(JSON.stringify(report, null, 2));
       return report.status === 'pass' ? 0 : 1;
     }
-    const { errors, notes } = runCheck(app, { release });
+    let result;
+    try {
+      result = runCheck(app, { release });
+    } catch (e) {
+      // A catalog that is not JSON: name the file instead of a stack trace (as check --json, exit 2).
+      console.error(`universal-i18n: ${relativeTo((e as Error).message)}`);
+      return 2;
+    }
+    const { errors, notes } = result;
     for (const n of notes) console.log(`note: ${n}`);
     if (errors.length) {
       console.error(errors.join('\n'));

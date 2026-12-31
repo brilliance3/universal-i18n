@@ -34,7 +34,7 @@ import {
   toolVersion,
   translationQuality,
   validateOptions
-} from "./chunk-HLEIBKAI.js";
+} from "./chunk-MDGFV2Y6.js";
 import "./chunk-E7VWDR3X.js";
 
 // packages/node/src/fs-pack-files.ts
