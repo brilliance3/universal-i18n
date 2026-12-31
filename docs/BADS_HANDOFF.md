@@ -11,13 +11,14 @@
   "handoffVersion": "1.0",
   "tool": "universal-i18n",
   "version": "0.4.0",
-  "released": false,
+  "released": true,
   "tag": "v0.4.0",
-  "tagStatus": "not pushed: the owner pushes it after merging",
+  "tagCommit": "d8bf7492816e631cfacea6efa531f293539712eb",
+  "release": "https://github.com/brilliance3/universal-i18n/releases/tag/v0.4.0",
   "repository": "https://github.com/brilliance3/universal-i18n",
   "branch": "claude/elegant-brahmagupta-rq3g9z",
   "pullRequest": "https://github.com/brilliance3/universal-i18n/pull/13",
-  "codeCommit": "e8ec6d53ce48",
+  "codeCommit": "d8bf7492816e631cfacea6efa531f293539712eb",
   "entry": "dist/cli.js",
   "entrySha256": "85a752eb4ad0e89e304c90f8a71f2cd3013cd34451c2faaf21e263adf02c5659",
   "schemas": { "report": "schemas/check-report.schema.json" },
@@ -33,9 +34,9 @@
 
 ## 1. 최종 버전
 
-- **0.4.0** (미출시). `package.json` 6곳, README 고정 주소, CHANGELOG가 0.4.0입니다.
+- **0.4.0** (출시됨). 태그 `v0.4.0` → `d8bf749`, [GitHub 릴리스](https://github.com/brilliance3/universal-i18n/releases/tag/v0.4.0)가 최신(latest) 릴리스입니다.
 - 현재 BO가 잠근 버전은 **0.3.0** / `2a12752`이고, 출시된 최신 태그도 `v0.3.0`입니다.
-- 태그 `v0.4.0`과 릴리스는 소유자 승인 뒤 소유자가 만듭니다. 이 세션은 태그를 푸시할 권한이 없습니다.
+- 태그와 릴리스는 소유자가 만들었습니다(2026-12-31).
 
 ## 2. 저장소와 작업 브랜치
 
@@ -52,13 +53,14 @@
 
 | 무엇 | SHA |
 |---|---|
-| 코드 최종(버전 0.4.0) | `e8ec6d5` (`e8ec6d53ce48…`) |
-| 이 인계서를 포함한 브랜치 끝 | 이 파일을 담은 커밋. `git rev-parse origin/claude/elegant-brahmagupta-rq3g9z`로 확인합니다(문서는 자기 SHA를 담을 수 없음). |
-| `dist/`가 바뀐 마지막 커밋 | `e8ec6d5`. 이후 커밋은 문서만 바꾸므로 `entrySha256`가 같습니다. |
+| `main`의 병합 커밋 = 태그 `v0.4.0` | `d8bf7492816e631cfacea6efa531f293539712eb` |
+| PR 브랜치의 코드 최종(squash 전) | `e8ec6d5` |
+| 이 인계서의 출시 후 갱신 | 문서만 바꾸는 후속 커밋. 태그 이후이므로 잠금에는 쓰지 않습니다. |
+| `dist/cli.js` | 태그와 PR 브랜치 모두 `entrySha256` `85a752eb…`로 같음(확인함) |
 
 ## 4. PR과 병합 상태
 
-- universal-i18n: [brilliance3/universal-i18n#13](https://github.com/brilliance3/universal-i18n/pull/13) (`claude/elegant-brahmagupta-rq3g9z` → `main`) 열림, **병합 안 됨**.
+- universal-i18n: [brilliance3/universal-i18n#13](https://github.com/brilliance3/universal-i18n/pull/13) (`claude/elegant-brahmagupta-rq3g9z` → `main`) **squash 병합됨**(`d8bf749`), 병합 후 `main` CI 통과.
 - BO PR #4 (`claude/lock-universal-i18n-0.3.0`, 0.3.0 잠금): 열림, **병합 안 됨**.
   - GitHub CI는 Actions 예산 제한으로 실행되지 않았습니다(“The job was not started because an Actions budget…”).
   - 2026-12-31 기준 BO 기본 브랜치 `51a09b0`(#5 병합 후)와 충돌 없이 병합됨을 로컬에서 확인했습니다.
@@ -172,18 +174,20 @@ BO 저장소에서 별도 PR로 합니다. 순서: PR #4(0.3.0 잠금) 병합 �
 
 ## 8. 잠금 파일 갱신에 필요한 정보
 
-소유자가 PR을 병합하고 `v0.4.0` 태그를 푸시한 뒤, BO에서:
+태그가 만들어졌으므로 바로 할 수 있습니다. BO에서:
 
 ```bash
 # <dir>/universal-i18n 은 v0.4.0 체크아웃
 node scripts/lock.mjs <dir> universal-i18n
 ```
 
+태그 출시 후 확인(2026-12-31): `npm`·`pnpm`으로 `github:brilliance3/universal-i18n#v0.4.0`을 설치하면 `--version` 0.4.0, 설치된 `dist/cli.js` SHA-256이 아래 값과 같고, `check --json`이 schema 1.1 `pass`입니다. `v0.4.0` 체크아웃으로 `lock.mjs`를 돌린 결과가 아래 표와 같습니다.
+
 | 필드 | 값 |
 |---|---|
 | `version` | `0.4.0` |
 | `tag` | `v0.4.0` |
-| `commit` | 태그가 가리키는 커밋(병합 방식에 따라 `e8ec6d5`가 아닐 수 있음). `lock.mjs`가 체크아웃에서 읽음 |
+| `commit` | `d8bf7492816e631cfacea6efa531f293539712eb` (`v0.4.0` 체크아웃에서 `lock.mjs`로 생성해 확인함) |
 | `entry` | `dist/cli.js` |
 | `entrySha256` | `85a752eb4ad0e89e304c90f8a71f2cd3013cd34451c2faaf21e263adf02c5659` (병합 후 다르면 dist가 바뀐 것이니 멈춤) |
 | `schemas` | `{ "report": "schemas/check-report.schema.json" }` |
@@ -194,7 +198,7 @@ node scripts/lock.mjs <dir> universal-i18n
 | `license` | `null` (선언 없음, 변경 없음) |
 | 함께 바꿀 것 | `tests/contract/upstream.test.ts`의 `FIXED['universal-i18n']`를 새 커밋 앞 12자로, `docs/INTEGRATION.md` 행(0.4.0 / 커밋), CHANGELOG 한 줄, 번들 재빌드, `bads tools sync --allow-install` 후 contract 테스트 |
 
-0.4.0 잠금으로 확인한 결과(최신 기본 브랜치 `51a09b0` + PR #4 + 7절 변경, 도구 폴더의 universal-i18n을 `e8ec6d5`로 교체):
+0.4.0 잠금으로 확인한 결과(최신 기본 브랜치 `51a09b0` + PR #4 + 7절 변경, 도구 폴더의 universal-i18n을 `e8ec6d5`로 교체. 태그 `d8bf749`와 `dist/cli.js`가 같음):
 
 | 검사 | 결과 |
 |---|---|
@@ -223,8 +227,8 @@ node scripts/lock.mjs <dir> universal-i18n
 
 ## 10. 추가로 필요한 사용자 조치
 
-1. universal-i18n 통합 PR 검토·병합. 이 세션은 병합하지 않습니다.
-2. `v0.4.0` 태그와 GitHub 릴리스 생성(소유자). 그 뒤 BO 잠금 PR을 만들 수 있습니다.
+1. ~~universal-i18n 통합 PR 병합~~ 완료(#13).
+2. ~~`v0.4.0` 태그와 GitHub 릴리스~~ 완료. 이제 BO 잠금 PR을 만들 수 있습니다.
 3. BO PR #4 병합 여부 결정. 먼저 BO 저장소의 Actions 예산 문제를 해결해야 CI가 돌아갑니다(github.com/settings/billing).
 4. BO에 7절 변경을 넣을지 결정. 이 세션은 지시에 따라 BO를 수정하지 않았습니다. 같은 변경을 적용한 패치는 요청 시 세션에서 전달합니다.
 5. 출시 가능 언어 늘리기. BulLeo·marblemaze 모두 출시 가능 언어는 원문(ko)뿐입니다. 나머지는 machine/draft입니다.
