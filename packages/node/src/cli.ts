@@ -9,18 +9,19 @@
  * universal-i18n init [--source ko] [--all] [--interpolation single|double]   first files for an app without i18n
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { CONFIG_FILE, loadApp, type LoadedApp } from './config';
 import { generatedFiles, runCheck } from './check';
 import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
-import { languageFacts } from '@universal-i18n/core';
+import { languageFacts, pseudoCatalog } from '@universal-i18n/core';
 import { initApp } from './init';
+import { readRenderEvidence, renderErrors, RenderEvidenceError, type RenderEvidence } from './render-evidence';
 import { DeltaSetupError, formatDelta, sourceDelta } from './delta';
 import { checkErrorReport, checkReport, formatLocaleDetail, formatLocaleReport, toolVersion } from './report';
 import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -135,6 +136,34 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     }
     return 0;
   }
+  if (cmd === 'pseudo') {
+    // Test catalogs for layout checks before real translations exist: accented, about 40% longer,
+    // bracketed (⟦…⟧) so cut-off or hard-coded text shows; --rtl also writes a right-to-left one.
+    // Written outside the catalog folder (never registered, never shipped).
+    const oi = rest.indexOf('--out');
+    const out = oi >= 0 ? rest[oi + 1] : undefined;
+    const unknown = rest.filter((a, i) => a.startsWith('--') && !['--out', '--rtl', '--config'].includes(a) && rest[i - 1] !== '--config');
+    if (!out || out.startsWith('--') || unknown.length) {
+      console.error(`universal-i18n pseudo: ${unknown.length ? `unknown option ${unknown[0]}` : '--out <dir> is required'}`);
+      return 2;
+    }
+    const dir = resolve(cwd, out);
+    if (dir === app.catalogDir || dir.startsWith(app.catalogDir + '/')) {
+      console.error('universal-i18n pseudo: --out must be outside the catalog folder (pseudo text is never shipped)');
+      return 2;
+    }
+    const source = app.rawRegistry.keySource;
+    const sets: Array<[string, boolean]> = [['en-XA', false], ...(rest.includes('--rtl') ? [['ar-XB', true] as [string, boolean]] : [])];
+    for (const [tag, rtl] of sets) {
+      for (const ns of app.namespaces) {
+        const p = join(dir, tag, `${ns}.json`);
+        mkdirSync(dirname(p), { recursive: true });
+        writeFileSync(p, JSON.stringify(pseudoCatalog((app.readNs(source, ns) ?? {}) as Record<string, string>, { rtl }), null, 2) + '\n');
+      }
+      console.log(`wrote ${out}/${tag} (${app.namespaces.length} namespace(s)${rtl ? ', right-to-left' : ''})`);
+    }
+    return 0;
+  }
   if (cmd === 'generate') {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
@@ -146,11 +175,26 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
   }
   if (cmd === 'check') {
     const release = rest.includes('--release');
+    let render: RenderEvidence | undefined;
+    const ri = rest.indexOf('--render');
+    if (ri >= 0) {
+      const file = rest[ri + 1];
+      try {
+        if (!file || file.startsWith('--')) throw new RenderEvidenceError('--render needs the file holding bds render --json output');
+        render = readRenderEvidence(app, resolve(cwd, file));
+        render.report = file;
+      } catch (e) {
+        if (!(e instanceof RenderEvidenceError)) throw e;
+        console.error(`universal-i18n check: ${e.message}`);
+        if (json) console.log(JSON.stringify(checkErrorReport(e.message, { release }), null, 2));
+        return 2;
+      }
+    }
     if (json) {
       // One JSON document on stdout, nothing else; the exit code is the same as without --json.
       let report;
       try {
-        report = checkReport(app, { release });
+        report = checkReport(app, { release, render });
       } catch (e) {
         // A catalog that is not JSON: still one JSON document, as a config error (exit 2).
         console.error(`universal-i18n: ${(e as Error).message}`);
@@ -168,7 +212,9 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
       console.error(`universal-i18n: ${relativeTo((e as Error).message)}`);
       return 2;
     }
-    const { errors, notes } = result;
+    const { notes } = result;
+    const errors = render ? [...result.errors, ...renderErrors(render)] : result.errors;
+    if (render) console.log(`note: screens rendered by ${render.tool}${render.browser ? ` (${render.browser})` : ''}: ${render.locales.map((l) => `${l.locale} ${l.screens} screen(s), ${l.findings} layout finding(s)`).join('; ') || 'none'}${render.notRendered.length ? `; not rendered: ${render.notRendered.join(', ')}` : ''}`);
     for (const n of notes) console.log(`note: ${n}`);
     if (errors.length) {
       console.error(errors.join('\n'));

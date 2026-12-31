@@ -7,6 +7,7 @@ import { analyzeNamespace, flattenTree, placeholdersOf, type InterpolationStyle,
 import type { LoadedApp } from './config';
 import { runCheck, validateOptions } from './check';
 import { readReviewLock, reviewState } from './review';
+import { renderErrors, type RenderEvidence } from './render-evidence';
 
 export const CHECK_REPORT_SCHEMA_VERSION = '1.1';
 
@@ -64,7 +65,8 @@ export type CheckReport = {
   sourceDuplicates: number;
   coverage: LocaleCoverage[];
   critical: string[];
-  runtime: { screens: 'not-run'; devices: 'not-run' };
+  /** screens: not-run, or with `--render` the layout result of a design-system render (devices are never run here). */
+  runtime: { screens: 'not-run' | 'pass' | 'fail'; devices: 'not-run'; render?: RenderEvidence };
   limitations: string[];
   generatedAt: string;
   contentDigest: string;
@@ -150,14 +152,15 @@ export function translationQuality(app: LoadedApp, tag: string, duplicates = sou
  * text the source or reviewed (machine and draft never are), complete, without broken text, and with a
  * review lock, unchanged since a person approved it.
  */
-export function localeCoverage(app: LoadedApp, opts: { releaseErrors?: string[]; duplicates?: Map<string, string[]> } = {}): LocaleCoverage[] {
+export function localeCoverage(app: LoadedApp, opts: { releaseErrors?: string[]; duplicates?: Map<string, string[]>; extraErrors?: string[] } = {}): LocaleCoverage[] {
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
   const critical = new Set(app.config.critical ?? []);
   const duplicates = opts.duplicates ?? sourceDuplicates(app);
   const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
   // Release-ready always means the release check passes for that language, with or without --release.
-  const releaseErrors = opts.releaseErrors ?? runCheck(app, { release: true }).errors;
+  // extraErrors: errors from outside the files, such as layout findings of a render (check --render).
+  const releaseErrors = [...(opts.releaseErrors ?? runCheck(app, { release: true }).errors), ...(opts.extraErrors ?? [])];
   const tags = app.registry.locales.map((l) => l.tag);
   const named = releaseErrors.map((e) => tags.filter((t) => namesTag(e, t)));
   return app.registry.locales.map((entry) => {
@@ -283,18 +286,24 @@ function finish(body: Omit<CheckReport, 'generatedAt' | 'contentDigest'>, now: D
 
 const RUNTIME = { screens: 'not-run', devices: 'not-run' } as const;
 const RUNTIME_NOTE = 'check reads catalog files only: screens, layout and devices were not run';
+const RENDER_NOTE = 'screens: layout results of a design-system render in headless Chromium (bds render), read from its report; devices were not run';
 
 /** The machine-readable result of `check`: the same errors and exit decision, plus coverage and provenance. */
-export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Date } = {}): CheckReport {
+export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Date; render?: RenderEvidence } = {}): CheckReport {
   const release = opts.release ?? false;
-  const { errors, notes } = runCheck(app, { release });
+  const { errors: fileErrors, notes } = runCheck(app, { release });
+  const r0 = opts.render;
+  const errors = r0 ? [...fileErrors, ...renderErrors(r0)] : fileErrors;
   const reg = app.registry.locales;
   const tags = (f: (l: (typeof reg)[number]) => boolean) => reg.filter(f).map((l) => l.tag);
   const git = gitState(app);
   const version = versionOrNull();
   const duplicates = sourceDuplicates(app);
-  const coverage = localeCoverage(app, { releaseErrors: release ? errors : undefined, duplicates });
-  const limitations = [RUNTIME_NOTE];
+  const coverage = localeCoverage(app, { releaseErrors: release ? fileErrors : undefined, duplicates, extraErrors: r0 ? renderErrors(r0) : undefined });
+  const r = opts.render;
+  const limitations = [r ? RENDER_NOTE : RUNTIME_NOTE];
+  if (r?.status === 'not-run') limitations.push('the render report has no rendered screens (no browser, or device screenshots only)');
+  if (r?.notRendered.length) limitations.push(`shipped languages with no rendered screen: ${r.notRendered.join(', ')}`);
   if (version === null) limitations.push('the installed package has no package.json: version unknown');
   if (git.commit === null) limitations.push('not a git checkout holding the registry (or git unavailable): no commit recorded');
   else if (git.dirty) limitations.push('uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly');
@@ -322,7 +331,7 @@ export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Dat
       sourceDuplicates: duplicates.size,
       coverage,
       critical: app.config.critical ?? [],
-      runtime: RUNTIME,
+      runtime: r ? { screens: r.status, devices: 'not-run', render: r } : RUNTIME,
       limitations,
     },
     opts.now ?? new Date(),

@@ -3,13 +3,15 @@ import {
   LANGUAGES,
   PLURAL_SUFFIX,
   analyzeNamespace,
+  canonicalizeLocale,
   checkCritical,
   checkRegistry,
   createRegistry,
   flattenTree,
   languageFacts,
   placeholdersOf,
-  pluralCategories
+  pluralCategories,
+  pseudoCatalog
 } from "./chunk-CGXIFAXM.js";
 
 // packages/node/src/config.ts
@@ -497,7 +499,7 @@ function approveReview(app, tag, opts = {}) {
 // packages/node/src/audit.ts
 import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync5, statSync } from "fs";
 import { join as join4, relative as relative2, sep } from "path";
-var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css"];
+var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css", "locale-format"];
 var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".less"];
 var CSS = /\.(css|scss|less)$/;
 var JSX = /\.(tsx|jsx)$/;
@@ -655,6 +657,13 @@ function auditSources(input) {
         }
       }
     }
+    if (!isCss) {
+      for (const m of code.matchAll(/\.toLocale(?:Date|Time)?String\(\s*\)/g)) add("locale-format", m.index + 1, m[0].slice(1), "formatDateTime(value, formatLocale, options, timeZone), or pass the locale");
+      for (const m of code.matchAll(/\bnew\s+Intl\.(?:NumberFormat|DateTimeFormat|RelativeTimeFormat|PluralRules|ListFormat|DisplayNames)\(\s*(?:\)|undefined\b|\[\s*\])/g)) add("locale-format", m.index, m[0], "pass the app locale as the first argument");
+      for (const re of [/(["'`])[$€£¥₩]\1\s*\+/g, /\+\s*(["'`])\s*(?:[€£¥₩$]|원|円|元)\s*\1/g, /[$€£¥₩]\$\{/g, /\}(?:원|円|元)/g]) {
+        for (const m of code.matchAll(re)) add("locale-format", m.index, m[0], "formatMoney(minorUnits, formatLocale, currency)");
+      }
+    }
     if (rtl) {
       const pats = isCss ? [/\b(?:margin|padding|border)-(?:left|right)\b/g, /\btext-align\s*:\s*(?:left|right)\b/g, /\bfloat\s*:\s*(?:left|right)\b/g] : [/\b(?:margin|padding|border)(?:Left|Right)\b/g, /\btextAlign\s*:\s*(['"])(?:left|right)\1/g, /\bfloat\s*:\s*(['"])(?:left|right)\1/g];
       for (const re of pats) for (const m of code.matchAll(re)) add("rtl-css", m.index, m[0]);
@@ -691,13 +700,15 @@ var TITLES = {
   hardcoded: "Hard-coded text",
   "dynamic-key": "Dynamic keys",
   "unused-key": "Unused keys",
-  "rtl-css": "Physical CSS directions"
+  "rtl-css": "Physical CSS directions",
+  "locale-format": "Dates, numbers and money formatted without the app locale"
 };
 var HINTS = {
   hardcoded: "move to the source catalog and call t(); add i18n-ignore for brand names or internal text",
   "dynamic-key": "the check cannot see these keys: confirm every possible key exists in the source catalog",
   "unused-key": "not referenced as a literal anywhere scanned: delete only after confirming no other code builds it",
-  "rtl-css": "a right-to-left language is registered: prefer margin-inline-start, text-align: start, Tailwind ms-/me-/ps-/pe-"
+  "rtl-css": "a right-to-left language is registered: prefer margin-inline-start, text-align: start, Tailwind ms-/me-/ps-/pe-",
+  "locale-format": "these follow the device, not the language the app shows; pass the app's formatLocale (resolveLocaleSettings) to Intl, formatDateTime or formatMoney"
 };
 function formatAudit(r, app) {
   const out = [`${app ? `${app}: ` : ""}audited ${r.files} files`];
@@ -758,6 +769,62 @@ function initApp(root, opts = {}) {
   const generated = generatedFiles(loadApp(join5(root, CONFIG_FILE)));
   for (const f of generated) write(f.path, f.content);
   return [...values.map(([p]) => p), ...generated.map((f) => f.path)];
+}
+
+// packages/node/src/render-evidence.ts
+import { createHash as createHash2 } from "crypto";
+import { readFileSync as readFileSync6 } from "fs";
+var LAYOUT_RULES = ["render/overflow-x", "render/text-clipped", "render/load-failed", "render/page-error"];
+var RenderEvidenceError = class extends Error {
+};
+function readRenderEvidence(app, file) {
+  let raw;
+  try {
+    raw = readFileSync6(file, "utf8");
+  } catch {
+    throw new RenderEvidenceError(`${file}: cannot be read`);
+  }
+  let r;
+  try {
+    r = JSON.parse(raw);
+  } catch {
+    throw new RenderEvidenceError(`${file}: not JSON (save the output of bds render --json)`);
+  }
+  if (r?.kind !== "bds.render" || typeof r.schemaVersion !== "string" || !/^1\./.test(r.schemaVersion) || !Array.isArray(r.screens)) {
+    throw new RenderEvidenceError(`${file}: not a design-system render report (kind bds.render, schemaVersion 1.x)`);
+  }
+  const tags = new Map(app.registry.locales.map((l) => [canonicalizeLocale(l.tag) ?? l.tag, l.tag]));
+  const per = /* @__PURE__ */ new Map();
+  const findings = [];
+  for (const s of r.screens) {
+    const c = canonicalizeLocale(s.locale ?? "") ?? s.locale ?? "unknown";
+    const tag = tags.get(c) ?? (/-X[A-Z]$/.test(c) ? c : tags.get(c.split("-")[0])) ?? c;
+    const row = per.get(tag) ?? { locale: tag, registered: tags.has(canonicalizeLocale(tag) ?? tag), screens: 0, findings: 0 };
+    row.screens += 1;
+    for (const f of s.findings ?? []) {
+      if (!LAYOUT_RULES.includes(f.rule) || f.severity !== "high" && f.severity !== "medium") continue;
+      row.findings += 1;
+      findings.push({ locale: tag, route: s.route ?? null, viewport: `${s.viewport?.width ?? "?"}x${s.viewport?.height ?? "?"}`, rule: f.rule, severity: f.severity, selector: f.selector ?? null, detail: f.detail ?? null });
+    }
+    per.set(tag, row);
+  }
+  const locales = [...per.values()].sort((a, b) => a.locale.localeCompare(b.locale));
+  const rendered = r.status === "pass" || r.status === "fail";
+  return {
+    tool: r.tool?.id ?? "design-system",
+    toolVersion: r.tool?.version ?? null,
+    report: file,
+    reportSha256: createHash2("sha256").update(raw).digest("hex"),
+    status: !rendered ? "not-run" : findings.length ? "fail" : "pass",
+    browser: r.evidence?.browser ?? null,
+    locales,
+    notRendered: app.registry.bundledLocales.filter((t) => !per.has(t)),
+    findings
+  };
+}
+function renderErrors(e) {
+  const registered = new Set(e.locales.filter((l) => l.registered).map((l) => l.locale));
+  return e.findings.filter((f) => registered.has(f.locale)).map((f) => `${f.locale}: ${f.rule} on ${f.route ?? "(page)"} at ${f.viewport}${f.selector ? ` (${f.selector})` : ""}${f.detail ? `: ${f.detail}` : ""}`);
 }
 
 // packages/node/src/delta.ts
@@ -892,8 +959,8 @@ function formatDelta(d) {
 
 // packages/node/src/report.ts
 import { execFileSync as execFileSync2 } from "child_process";
-import { createHash as createHash2 } from "crypto";
-import { existsSync as existsSync7, readFileSync as readFileSync6 } from "fs";
+import { createHash as createHash3 } from "crypto";
+import { existsSync as existsSync7, readFileSync as readFileSync7 } from "fs";
 import { dirname as dirname5, join as join6 } from "path";
 import { fileURLToPath } from "url";
 var CHECK_REPORT_SCHEMA_VERSION = "1.1";
@@ -904,7 +971,7 @@ function toolVersion() {
   for (; ; ) {
     const p = join6(dir, "package.json");
     if (existsSync7(p)) {
-      const pkg = JSON.parse(readFileSync6(p, "utf8"));
+      const pkg = JSON.parse(readFileSync7(p, "utf8"));
       if (pkg.name === "universal-i18n" && pkg.version) return cachedVersion = pkg.version;
     }
     const up = dirname5(dir);
@@ -964,7 +1031,7 @@ function localeCoverage(app, opts = {}) {
   const critical = new Set(app.config.critical ?? []);
   const duplicates = opts.duplicates ?? sourceDuplicates(app);
   const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
-  const releaseErrors = opts.releaseErrors ?? runCheck(app, { release: true }).errors;
+  const releaseErrors = [...opts.releaseErrors ?? runCheck(app, { release: true }).errors, ...opts.extraErrors ?? []];
   const tags = app.registry.locales.map((l) => l.tag);
   const named = releaseErrors.map((e) => tags.filter((t) => namesTag(e, t)));
   return app.registry.locales.map((entry) => {
@@ -1069,21 +1136,27 @@ function versionOrNull() {
   }
 }
 function finish(body, now) {
-  const digest2 = createHash2("sha256").update(JSON.stringify(body)).digest("hex");
+  const digest2 = createHash3("sha256").update(JSON.stringify(body)).digest("hex");
   return { ...body, generatedAt: now.toISOString(), contentDigest: `sha256:${digest2}` };
 }
 var RUNTIME = { screens: "not-run", devices: "not-run" };
 var RUNTIME_NOTE = "check reads catalog files only: screens, layout and devices were not run";
+var RENDER_NOTE = "screens: layout results of a design-system render in headless Chromium (bds render), read from its report; devices were not run";
 function checkReport(app, opts = {}) {
   const release = opts.release ?? false;
-  const { errors, notes } = runCheck(app, { release });
+  const { errors: fileErrors, notes } = runCheck(app, { release });
+  const r0 = opts.render;
+  const errors = r0 ? [...fileErrors, ...renderErrors(r0)] : fileErrors;
   const reg = app.registry.locales;
   const tags = (f) => reg.filter(f).map((l) => l.tag);
   const git3 = gitState(app);
   const version = versionOrNull();
   const duplicates = sourceDuplicates(app);
-  const coverage = localeCoverage(app, { releaseErrors: release ? errors : void 0, duplicates });
-  const limitations = [RUNTIME_NOTE];
+  const coverage = localeCoverage(app, { releaseErrors: release ? fileErrors : void 0, duplicates, extraErrors: r0 ? renderErrors(r0) : void 0 });
+  const r = opts.render;
+  const limitations = [r ? RENDER_NOTE : RUNTIME_NOTE];
+  if (r?.status === "not-run") limitations.push("the render report has no rendered screens (no browser, or device screenshots only)");
+  if (r?.notRendered.length) limitations.push(`shipped languages with no rendered screen: ${r.notRendered.join(", ")}`);
   if (version === null) limitations.push("the installed package has no package.json: version unknown");
   if (git3.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
   else if (git3.dirty) limitations.push("uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly");
@@ -1111,7 +1184,7 @@ function checkReport(app, opts = {}) {
       sourceDuplicates: duplicates.size,
       coverage,
       critical: app.config.critical ?? [],
-      runtime: RUNTIME,
+      runtime: r ? { screens: r.status, devices: "not-run", render: r } : RUNTIME,
       limitations
     },
     opts.now ?? /* @__PURE__ */ new Date()
@@ -1187,8 +1260,8 @@ function formatLocaleDetail(app, tag) {
 
 // packages/node/src/cli.ts
 import { existsSync as existsSync8, mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "fs";
-import { dirname as dirname6, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+import { dirname as dirname6, join as join7, resolve as resolve2 } from "path";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
@@ -1298,6 +1371,31 @@ function main(argv, cwd = process.cwd()) {
     }
     return 0;
   }
+  if (cmd === "pseudo") {
+    const oi = rest.indexOf("--out");
+    const out = oi >= 0 ? rest[oi + 1] : void 0;
+    const unknown = rest.filter((a, i) => a.startsWith("--") && !["--out", "--rtl", "--config"].includes(a) && rest[i - 1] !== "--config");
+    if (!out || out.startsWith("--") || unknown.length) {
+      console.error(`universal-i18n pseudo: ${unknown.length ? `unknown option ${unknown[0]}` : "--out <dir> is required"}`);
+      return 2;
+    }
+    const dir = resolve2(cwd, out);
+    if (dir === app.catalogDir || dir.startsWith(app.catalogDir + "/")) {
+      console.error("universal-i18n pseudo: --out must be outside the catalog folder (pseudo text is never shipped)");
+      return 2;
+    }
+    const source = app.rawRegistry.keySource;
+    const sets = [["en-XA", false], ...rest.includes("--rtl") ? [["ar-XB", true]] : []];
+    for (const [tag, rtl] of sets) {
+      for (const ns of app.namespaces) {
+        const p = join7(dir, tag, `${ns}.json`);
+        mkdirSync3(dirname6(p), { recursive: true });
+        writeFileSync3(p, JSON.stringify(pseudoCatalog(app.readNs(source, ns) ?? {}, { rtl }), null, 2) + "\n");
+      }
+      console.log(`wrote ${out}/${tag} (${app.namespaces.length} namespace(s)${rtl ? ", right-to-left" : ""})`);
+    }
+    return 0;
+  }
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
@@ -1309,10 +1407,25 @@ function main(argv, cwd = process.cwd()) {
   }
   if (cmd === "check") {
     const release = rest.includes("--release");
+    let render;
+    const ri = rest.indexOf("--render");
+    if (ri >= 0) {
+      const file = rest[ri + 1];
+      try {
+        if (!file || file.startsWith("--")) throw new RenderEvidenceError("--render needs the file holding bds render --json output");
+        render = readRenderEvidence(app, resolve2(cwd, file));
+        render.report = file;
+      } catch (e) {
+        if (!(e instanceof RenderEvidenceError)) throw e;
+        console.error(`universal-i18n check: ${e.message}`);
+        if (json) console.log(JSON.stringify(checkErrorReport(e.message, { release }), null, 2));
+        return 2;
+      }
+    }
     if (json) {
       let report;
       try {
-        report = checkReport(app, { release });
+        report = checkReport(app, { release, render });
       } catch (e) {
         console.error(`universal-i18n: ${e.message}`);
         console.log(JSON.stringify(checkErrorReport(relativeTo(e.message), { release }), null, 2));
@@ -1328,7 +1441,9 @@ function main(argv, cwd = process.cwd()) {
       console.error(`universal-i18n: ${relativeTo(e.message)}`);
       return 2;
     }
-    const { errors, notes } = result;
+    const { notes } = result;
+    const errors = render ? [...result.errors, ...renderErrors(render)] : result.errors;
+    if (render) console.log(`note: screens rendered by ${render.tool}${render.browser ? ` (${render.browser})` : ""}: ${render.locales.map((l) => `${l.locale} ${l.screens} screen(s), ${l.findings} layout finding(s)`).join("; ") || "none"}${render.notRendered.length ? `; not rendered: ${render.notRendered.join(", ")}` : ""}`);
     for (const n of notes) console.log(`note: ${n}`);
     if (errors.length) {
       console.error(errors.join("\n"));
@@ -1438,6 +1553,10 @@ export {
   auditSources,
   formatAudit,
   initApp,
+  LAYOUT_RULES,
+  RenderEvidenceError,
+  readRenderEvidence,
+  renderErrors,
   DELTA_SCHEMA_VERSION,
   DeltaSetupError,
   sourceDelta,

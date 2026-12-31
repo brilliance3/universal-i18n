@@ -1,0 +1,369 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "bds.render",
+  "status": "fail",
+  "tool": {
+    "id": "design-system",
+    "command": "bds",
+    "version": "1.1.1"
+  },
+  "target": {
+    "path": "/work/render-demo/app/web",
+    "url": null,
+    "routes": [
+      "/"
+    ],
+    "commit": null,
+    "dirty": null
+  },
+  "screens": [
+    {
+      "route": "/",
+      "url": "http://127.0.0.1:46739/",
+      "viewport": {
+        "width": 360,
+        "height": 780
+      },
+      "theme": "light",
+      "locale": "ko",
+      "screenshot": {
+        "file": "index-8a5edab2__360x780__light__ko.png",
+        "sha256": "1ac3cc236886dcb7c26af3d0278c470da755d74ae6f2c5920de283c5ec5373fd",
+        "width": 360,
+        "height": 780
+      },
+      "checks": [
+        {
+          "id": "render/overflow-x",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-clipped",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-truncated",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-size",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-touch",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/contrast",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/accessible-name",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/page-error",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/load-failed",
+          "status": "pass",
+          "count": 0
+        }
+      ],
+      "findings": []
+    },
+    {
+      "route": "/",
+      "url": "http://127.0.0.1:46739/",
+      "viewport": {
+        "width": 360,
+        "height": 780
+      },
+      "theme": "light",
+      "locale": "en",
+      "screenshot": {
+        "file": "index-8a5edab2__360x780__light__en.png",
+        "sha256": "b1f984245cfda46c5846281a815f1a1fa2491f3cb1164adc90359991a8c8fcb1",
+        "width": 360,
+        "height": 780
+      },
+      "checks": [
+        {
+          "id": "render/overflow-x",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-clipped",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-truncated",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-size",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-touch",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/contrast",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/accessible-name",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/page-error",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/load-failed",
+          "status": "pass",
+          "count": 0
+        }
+      ],
+      "findings": []
+    },
+    {
+      "route": "/",
+      "url": "http://127.0.0.1:46739/",
+      "viewport": {
+        "width": 360,
+        "height": 780
+      },
+      "theme": "light",
+      "locale": "de",
+      "screenshot": {
+        "file": "index-8a5edab2__360x780__light__de.png",
+        "sha256": "dfcc4310cb8562ed70c379e13163557b1fc3b83d288e90bfaa7f24a6492aedd7",
+        "width": 360,
+        "height": 780
+      },
+      "checks": [
+        {
+          "id": "render/overflow-x",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-clipped",
+          "status": "fail",
+          "count": 1
+        },
+        {
+          "id": "render/text-truncated",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-size",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-touch",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/contrast",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/accessible-name",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/page-error",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/load-failed",
+          "status": "pass",
+          "count": 0
+        }
+      ],
+      "findings": [
+        {
+          "rule": "render/text-clipped",
+          "selector": "#b",
+          "detail": "content 272×44 in a 116×44 box",
+          "severity": "high",
+          "hint": "Text is cut off by overflow: hidden without an ellipsis or a way to read the rest. Let the box grow, wrap the text, or truncate with an ellipsis and show the full text elsewhere."
+        }
+      ]
+    },
+    {
+      "route": "/",
+      "url": "http://127.0.0.1:46739/",
+      "viewport": {
+        "width": 360,
+        "height": 780
+      },
+      "theme": "light",
+      "locale": "ar",
+      "screenshot": {
+        "file": "index-8a5edab2__360x780__light__ar.png",
+        "sha256": "71775af80c07456dceb27fdd87dc4dac96e07003c1de894a3b5ba502cd0c9dbc",
+        "width": 360,
+        "height": 780
+      },
+      "checks": [
+        {
+          "id": "render/overflow-x",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-clipped",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-truncated",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-size",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-touch",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/contrast",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/accessible-name",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/page-error",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/load-failed",
+          "status": "pass",
+          "count": 0
+        }
+      ],
+      "findings": []
+    },
+    {
+      "route": "/",
+      "url": "http://127.0.0.1:46739/",
+      "viewport": {
+        "width": 360,
+        "height": 780
+      },
+      "theme": "light",
+      "locale": "en-XA",
+      "screenshot": {
+        "file": "index-8a5edab2__360x780__light__en-XA.png",
+        "sha256": "939ec3a02005d8de296fde15b4a609f7f63770a9e3527cf755adc6e76ef6adc7",
+        "width": 360,
+        "height": 780
+      },
+      "checks": [
+        {
+          "id": "render/overflow-x",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-clipped",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/text-truncated",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-size",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/target-touch",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/contrast",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/accessible-name",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/page-error",
+          "status": "pass",
+          "count": 0
+        },
+        {
+          "id": "render/load-failed",
+          "status": "pass",
+          "count": 0
+        }
+      ],
+      "findings": []
+    }
+  ],
+  "manifest": {
+    "file": "/work/render-demo/out/manifest.json",
+    "sha256": "eb36293d1dfab1ea9315af08a3fff995b98fe875a8e931f48e0855332450ddac"
+  },
+  "blockedRequests": 0,
+  "evidence": {
+    "mode": "rendered",
+    "rendered": "chromium",
+    "browser": "chromium 159.0.8154.112"
+  },
+  "summary": {
+    "render/text-clipped": 1
+  },
+  "limitations": [
+    "Rendered in headless Chromium at the listed viewports: not a real device, not WebKit/Safari, no screen reader.",
+    "Target size ignores WCAG 2.5.8 spacing exceptions and exempts inline links in sentences and unstyled native checkboxes/radios.",
+    "Contrast is measured only on solid backgrounds; text over images or gradients is counted as unmeasured.",
+    "Screens are captured after load with reduced motion; states reached only by interaction were not visited."
+  ],
+  "generatedAt": "2026-12-31T07:06:24.131Z"
+}

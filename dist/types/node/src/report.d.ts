@@ -1,4 +1,5 @@
 import type { LoadedApp } from './config.js';
+import { type RenderEvidence } from './render-evidence.js';
 export declare const CHECK_REPORT_SCHEMA_VERSION = "1.1";
 /** Why a registered language cannot be released yet (see localeCoverage). */
 export type ReleaseBlocker = 'not-active' | 'unreviewed' | 'missing-keys' | 'critical-missing' | 'broken-text' | 'review-outdated' | 'catalog-files' | 'release-check-failed';
@@ -54,9 +55,11 @@ export type CheckReport = {
     sourceDuplicates: number;
     coverage: LocaleCoverage[];
     critical: string[];
+    /** screens: not-run, or with `--render` the layout result of a design-system render (devices are never run here). */
     runtime: {
-        screens: 'not-run';
+        screens: 'not-run' | 'pass' | 'fail';
         devices: 'not-run';
+        render?: RenderEvidence;
     };
     limitations: string[];
     generatedAt: string;
@@ -86,11 +89,13 @@ export declare function translationQuality(app: LoadedApp, tag: string, duplicat
 export declare function localeCoverage(app: LoadedApp, opts?: {
     releaseErrors?: string[];
     duplicates?: Map<string, string[]>;
+    extraErrors?: string[];
 }): LocaleCoverage[];
 /** The machine-readable result of `check`: the same errors and exit decision, plus coverage and provenance. */
 export declare function checkReport(app: LoadedApp, opts?: {
     release?: boolean;
     now?: Date;
+    render?: RenderEvidence;
 }): CheckReport;
 /** The report for a config that could not be read (exit 2). */
 export declare function checkErrorReport(message: string, opts?: {

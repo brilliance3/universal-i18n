@@ -1,5 +1,5 @@
 import type { AppConfig, LoadedApp } from './config.js';
-export type AuditKind = 'hardcoded' | 'dynamic-key' | 'unused-key' | 'rtl-css';
+export type AuditKind = 'hardcoded' | 'dynamic-key' | 'unused-key' | 'rtl-css' | 'locale-format';
 export type AuditFinding = {
     kind: AuditKind;
     file: string;

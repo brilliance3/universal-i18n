@@ -28,7 +28,7 @@
   "properties": {
     "schemaVersion": {
       "const": "1.1",
-      "description": "1.1 adds locales.releaseReady, sourceDuplicates and per-language sameAsSource, inconsistent, releaseReady and releaseBlockers; every 1.0 field is unchanged."
+      "description": "1.1 adds locales.releaseReady, sourceDuplicates and per-language sameAsSource, inconsistent, releaseReady and releaseBlockers; every 1.0 field is unchanged. runtime.screens may be pass or fail with runtime.render (check --render)."
     },
     "kind": {
       "const": "universal-i18n.check"
@@ -236,7 +236,7 @@
       }
     },
     "runtime": {
-      "description": "check reads files only. Screens and devices are never reported as passed here.",
+      "description": "check reads files only; screens are 'not-run' unless --render gives a design-system render report, whose layout results (pass/fail) are recorded in render. Devices are never run here.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -245,10 +245,148 @@
       ],
       "properties": {
         "screens": {
-          "const": "not-run"
+          "enum": [
+            "not-run",
+            "pass",
+            "fail"
+          ]
         },
         "devices": {
           "const": "not-run"
+        },
+        "render": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "toolVersion",
+            "report",
+            "reportSha256",
+            "status",
+            "browser",
+            "locales",
+            "notRendered",
+            "findings"
+          ],
+          "description": "From `check --render <file>`: the design-system render report (bds render --locales … --json). Only layout rules count: render/overflow-x, render/text-clipped, render/load-failed, render/page-error at high or medium severity; each is also a check error named by language.",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "toolVersion": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "report": {
+              "type": "string"
+            },
+            "reportSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "status": {
+              "enum": [
+                "not-run",
+                "pass",
+                "fail"
+              ]
+            },
+            "browser": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "locales": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "locale",
+                  "registered",
+                  "screens",
+                  "findings"
+                ],
+                "properties": {
+                  "locale": {
+                    "type": "string"
+                  },
+                  "registered": {
+                    "type": "boolean"
+                  },
+                  "screens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "findings": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "notRendered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Shipped languages with no rendered screen."
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "locale",
+                  "route",
+                  "viewport",
+                  "rule",
+                  "severity",
+                  "selector",
+                  "detail"
+                ],
+                "properties": {
+                  "locale": {
+                    "type": "string"
+                  },
+                  "route": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "viewport": {
+                    "type": "string"
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "enum": [
+                      "high",
+                      "medium"
+                    ]
+                  },
+                  "selector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "detail": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
