@@ -50,11 +50,11 @@ describe('check --render: layout results of a real design-system render', () => 
     expect(j.status).toBe('fail');
     expect(j.runtime).toMatchObject({ screens: 'fail', devices: 'not-run', render: { tool: 'design-system', toolVersion: '1.1.1', status: 'fail', notRendered: [] } });
     expect(j.runtime.render.locales).toEqual([
-      { locale: 'ar', registered: true, screens: 1, findings: 0 },
-      { locale: 'de', registered: true, screens: 1, findings: 1 },
-      { locale: 'en', registered: true, screens: 1, findings: 0 },
-      { locale: 'en-XA', registered: false, screens: 1, findings: 0 },
-      { locale: 'ko', registered: true, screens: 1, findings: 0 },
+      { locale: 'ar', registered: true, gating: true, screens: 1, findings: 0 },
+      { locale: 'de', registered: true, gating: true, screens: 1, findings: 1 },
+      { locale: 'en', registered: true, gating: true, screens: 1, findings: 0 },
+      { locale: 'en-XA', registered: false, gating: false, screens: 1, findings: 0 },
+      { locale: 'ko', registered: true, gating: true, screens: 1, findings: 0 },
     ]);
     expect(j.locales.releaseReady).toEqual(['ko', 'en', 'ar']);
     expect(j.coverage.find((c: { tag: string }) => c.tag === 'de').releaseBlockers).toEqual(['release-check-failed']);
@@ -74,6 +74,32 @@ describe('check --render: layout results of a real design-system render', () => 
     expect(j.runtime.render.findings).toEqual([{ locale: 'en-XA', route: '/', viewport: '360x780', rule: 'render/overflow-x', severity: 'high', selector: 'body', detail: 'wide' }]);
     expect(j.runtime.render.notRendered).toEqual(['ar']);
     expect(j.limitations).toContain('shipped languages with no rendered screen: ar');
+  });
+
+  it('browser locales map to the registry like the app does (zh-TW → zh-Hant, pt → pt-BR, es-MX → es-419); a route naming another language blocks only the finding\'s language; disabled and unmatched never gate', () => {
+    const { root, w } = app();
+    const reg = JSON.parse(readFileSync(join(root, 'locales/registry.json'), 'utf8'));
+    for (const tag of ['zh-Hant', 'pt-BR', 'es-419', 'fr']) {
+      reg.locales.push({ tag, tier: 'bundled', status: tag === 'fr' ? 'disabled' : 'active', reviewStatus: 'reviewed', packVersion: 0, features: f });
+      if (tag !== 'fr') w(`locales/catalogs/${tag}/ui.json`, { buy: 'b', start: 's', title: 't' });
+    }
+    w('locales/registry.json', reg);
+    const rec = JSON.parse(readFileSync(RECORDED, 'utf8'));
+    const de = rec.screens.find((s: { locale: string }) => s.locale === 'de');
+    const clip = de.findings[0];
+    const screen = (locale: string, route = '/') => ({ ...de, locale, route, findings: [clip] });
+    rec.screens = [...rec.screens.map((s: { locale: string }) => ({ ...s, findings: [] })), screen('zh-TW'), screen('pt'), screen('es-MX'), screen('ar', '/ko/settings'), screen('fr'), screen('sw')];
+    w('render.json', rec);
+    const r = run(['check', '--json', '--render', 'render.json'], root);
+    const j = JSON.parse(r.stdout);
+    expect(validate(j), JSON.stringify(validate.errors)).toBe(true);
+    expect(j.errors.map((e: string) => e.split(':')[0]).sort()).toEqual(['ar', 'es-419', 'pt-BR', 'zh-Hant']);
+    expect(j.locales.releaseReady).toEqual(['ko', 'en', 'de']);
+    const loc = (t: string) => j.runtime.render.locales.find((l: { locale: string }) => l.locale === t);
+    expect(loc('fr')).toMatchObject({ registered: true, gating: false, findings: 1 });
+    expect(loc('sw')).toMatchObject({ registered: false, gating: false });
+    expect(j.runtime.render.unmatched).toEqual(['sw']);
+    expect(j.limitations).toContain('rendered locales that match no registered language (their findings gate nothing): sw');
   });
 
   it.each([
@@ -106,5 +132,14 @@ describe('pseudo', () => {
     expect(run(['pseudo'], root).code).toBe(2);
     expect(run(['pseudo', '--out', 'locales/catalogs/xx'], root).stderr).toContain('outside the catalog folder');
     expect(run(['pseudo', '--out', 'p', '--lang', 'x'], root).code).toBe(2);
+  });
+
+  it('keeps i18next syntax and follows a flat catalog layout', () => {
+    const { root, w } = app();
+    w('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'flat', catalogLayout: 'flat', interpolation: 'double' });
+    for (const t of ['ko', 'en', 'de', 'ar']) w(`flat/ui.${t}.json`, { n: 'Total {{val, number}} $t(ui:unit) <strong>now</strong>' });
+    expect(run(['pseudo', '--out', 'p'], root).code).toBe(0);
+    const v = JSON.parse(readFileSync(join(root, 'p/ui.en-XA.json'), 'utf8')).n;
+    expect(v).toMatch(/^⟦Ŧöŧáľ \{\{val, number\}\} \$t\(ui:unit\) <strong>ñöŵ<\/strong> ~+⟧$/);
   });
 });

@@ -89,7 +89,7 @@ export declare function translationQuality(app: LoadedApp, tag: string, duplicat
 export declare function localeCoverage(app: LoadedApp, opts?: {
     releaseErrors?: string[];
     duplicates?: Map<string, string[]>;
-    extraErrors?: string[];
+    blocked?: string[];
 }): LocaleCoverage[];
 /** The machine-readable result of `check`: the same errors and exit decision, plus coverage and provenance. */
 export declare function checkReport(app: LoadedApp, opts?: {

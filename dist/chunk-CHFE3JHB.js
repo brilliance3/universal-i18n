@@ -433,9 +433,10 @@ var PSEUDO_EXPANSION = 0.4;
 var RLE = "\u202B";
 var PDF = "\u202C";
 function pseudoLocalize(input, options = {}) {
-  const parts = input.split(/(\{\w+\})/g);
-  const body = parts.map((p) => /^\{\w+\}$/.test(p) ? p : p.replace(/[A-Za-z]/g, (ch) => ACCENTS[ch] ?? ch)).join("");
-  const visible = input.replace(/\{\w+\}/g, "").length;
+  const KEEP = /(\{\{[^{}]*\}\}|\{\w+\}|\$t\([^)]*\)|<\/?[A-Za-z][^<>]*>)/g;
+  const parts = input.split(KEEP);
+  const body = parts.map((p, i) => i % 2 === 1 ? p : p.replace(/[A-Za-z]/g, (ch) => ACCENTS[ch] ?? ch)).join("");
+  const visible = input.replace(KEEP, "").length;
   const pad = "~".repeat(Math.max(1, Math.ceil(visible * PSEUDO_EXPANSION)));
   const out = `\u27E6${body} ${pad}\u27E7`;
   return options.rtl ? `${RLE}${out}${PDF}` : out;

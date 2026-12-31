@@ -265,10 +265,11 @@
             "status",
             "browser",
             "locales",
+            "unmatched",
             "notRendered",
             "findings"
           ],
-          "description": "From `check --render <file>`: the design-system render report (bds render --locales … --json). Only layout rules count: render/overflow-x, render/text-clipped, render/load-failed, render/page-error at high or medium severity; each is also a check error named by language.",
+          "description": "From `check --render <file>`: the design-system render report (bds render --locales … --json). Only layout rules count: render/overflow-x, render/text-clipped, render/load-failed, render/page-error at high or medium severity; each one of an active registry language is also a check error named by language and blocks only that language's release-ready.",
           "properties": {
             "tool": {
               "type": "string"
@@ -307,6 +308,7 @@
                 "required": [
                   "locale",
                   "registered",
+                  "gating",
                   "screens",
                   "findings"
                 ],
@@ -315,7 +317,8 @@
                     "type": "string"
                   },
                   "registered": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "Matched a registry language (the app's own locale matching, else the only registry language of that language)."
                   },
                   "screens": {
                     "type": "integer",
@@ -324,6 +327,10 @@
                   "findings": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "gating": {
+                    "type": "boolean",
+                    "description": "An active registry language: its layout findings are check errors."
                   }
                 }
               }
@@ -385,6 +392,13 @@
                   }
                 }
               }
+            },
+            "unmatched": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Rendered locales matching no registered language (pseudo locales excluded); their findings gate nothing."
             }
           }
         }

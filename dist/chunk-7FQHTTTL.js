@@ -2,6 +2,7 @@
 import {
   LANGUAGES,
   PLURAL_SUFFIX,
+  SYSTEM_PREFERENCE,
   analyzeNamespace,
   canonicalizeLocale,
   checkCritical,
@@ -9,10 +10,12 @@ import {
   createRegistry,
   flattenTree,
   languageFacts,
+  languageOf,
   placeholdersOf,
   pluralCategories,
-  pseudoCatalog
-} from "./chunk-CGXIFAXM.js";
+  pseudoCatalog,
+  resolveLocale
+} from "./chunk-CHFE3JHB.js";
 
 // packages/node/src/config.ts
 import { existsSync, readdirSync, readFileSync } from "fs";
@@ -793,13 +796,26 @@ function readRenderEvidence(app, file) {
   if (r?.kind !== "bds.render" || typeof r.schemaVersion !== "string" || !/^1\./.test(r.schemaVersion) || !Array.isArray(r.screens)) {
     throw new RenderEvidenceError(`${file}: not a design-system render report (kind bds.render, schemaVersion 1.x)`);
   }
-  const tags = new Map(app.registry.locales.map((l) => [canonicalizeLocale(l.tag) ?? l.tag, l.tag]));
+  const reg = app.registry.locales;
+  const all = reg.map((l) => l.tag);
+  const active = new Set(reg.filter((l) => l.status === "active").map((l) => l.tag));
+  const match = (c) => {
+    if (all.includes(c)) return c;
+    const r2 = resolveLocale({ preference: SYSTEM_PREFERENCE, deviceLocales: [c], bundledLocales: all });
+    if (r2.source === "device") return r2.resolvedLocale;
+    const same = all.filter((t) => languageOf(t) === languageOf(c));
+    return same.length === 1 ? same[0] : null;
+  };
   const per = /* @__PURE__ */ new Map();
   const findings = [];
+  const unmatched = /* @__PURE__ */ new Set();
   for (const s of r.screens) {
     const c = canonicalizeLocale(s.locale ?? "") ?? s.locale ?? "unknown";
-    const tag = tags.get(c) ?? (/-X[A-Z]$/.test(c) ? c : tags.get(c.split("-")[0])) ?? c;
-    const row = per.get(tag) ?? { locale: tag, registered: tags.has(canonicalizeLocale(tag) ?? tag), screens: 0, findings: 0 };
+    const pseudo = /-X[A-Z]$/.test(c);
+    const tag = pseudo ? c : match(c) ?? c;
+    const registered = !pseudo && all.includes(tag);
+    if (!pseudo && !registered) unmatched.add(c);
+    const row = per.get(tag) ?? { locale: tag, registered, gating: registered && active.has(tag), screens: 0, findings: 0 };
     row.screens += 1;
     for (const f of s.findings ?? []) {
       if (!LAYOUT_RULES.includes(f.rule) || f.severity !== "high" && f.severity !== "medium") continue;
@@ -818,13 +834,18 @@ function readRenderEvidence(app, file) {
     status: !rendered ? "not-run" : findings.length ? "fail" : "pass",
     browser: r.evidence?.browser ?? null,
     locales,
+    unmatched: [...unmatched].sort(),
     notRendered: app.registry.bundledLocales.filter((t) => !per.has(t)),
     findings
   };
 }
 function renderErrors(e) {
-  const registered = new Set(e.locales.filter((l) => l.registered).map((l) => l.locale));
-  return e.findings.filter((f) => registered.has(f.locale)).map((f) => `${f.locale}: ${f.rule} on ${f.route ?? "(page)"} at ${f.viewport}${f.selector ? ` (${f.selector})` : ""}${f.detail ? `: ${f.detail}` : ""}`);
+  const gating = renderBlocked(e);
+  return e.findings.filter((f) => gating.includes(f.locale)).map((f) => `${f.locale}: ${f.rule} on ${f.route ?? "(page)"} at ${f.viewport}${f.selector ? ` (${f.selector})` : ""}${f.detail ? `: ${f.detail}` : ""}`);
+}
+function renderBlocked(e) {
+  const gating = new Set(e.locales.filter((l) => l.gating).map((l) => l.locale));
+  return [...new Set(e.findings.filter((f) => gating.has(f.locale)).map((f) => f.locale))];
 }
 
 // packages/node/src/delta.ts
@@ -1031,7 +1052,7 @@ function localeCoverage(app, opts = {}) {
   const critical = new Set(app.config.critical ?? []);
   const duplicates = opts.duplicates ?? sourceDuplicates(app);
   const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
-  const releaseErrors = [...opts.releaseErrors ?? runCheck(app, { release: true }).errors, ...opts.extraErrors ?? []];
+  const releaseErrors = opts.releaseErrors ?? runCheck(app, { release: true }).errors;
   const tags = app.registry.locales.map((l) => l.tag);
   const named = releaseErrors.map((e) => tags.filter((t) => namesTag(e, t)));
   return app.registry.locales.map((entry) => {
@@ -1069,7 +1090,7 @@ function localeCoverage(app, opts = {}) {
       const outdated = lock ? safe(() => reviewState(app, entry.tag, lock).tasks.some((t) => t.reason !== "missing")) : true;
       if (outdated !== false) blockers.push("review-outdated");
     }
-    if (named.some((n) => n.length === 0 || n.includes(entry.tag))) blockers.push("release-check-failed");
+    if (named.some((n) => n.length === 0 || n.includes(entry.tag)) || opts.blocked?.includes(entry.tag)) blockers.push("release-check-failed");
     return {
       tag: entry.tag,
       tier: entry.tier,
@@ -1152,10 +1173,11 @@ function checkReport(app, opts = {}) {
   const git3 = gitState(app);
   const version = versionOrNull();
   const duplicates = sourceDuplicates(app);
-  const coverage = localeCoverage(app, { releaseErrors: release ? fileErrors : void 0, duplicates, extraErrors: r0 ? renderErrors(r0) : void 0 });
+  const coverage = localeCoverage(app, { releaseErrors: release ? fileErrors : void 0, duplicates, blocked: r0 ? renderBlocked(r0) : void 0 });
   const r = opts.render;
   const limitations = [r ? RENDER_NOTE : RUNTIME_NOTE];
   if (r?.status === "not-run") limitations.push("the render report has no rendered screens (no browser, or device screenshots only)");
+  if (r?.unmatched.length) limitations.push(`rendered locales that match no registered language (their findings gate nothing): ${r.unmatched.join(", ")}`);
   if (r?.notRendered.length) limitations.push(`shipped languages with no rendered screen: ${r.notRendered.join(", ")}`);
   if (version === null) limitations.push("the installed package has no package.json: version unknown");
   if (git3.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
@@ -1388,11 +1410,11 @@ function main(argv, cwd = process.cwd()) {
     const sets = [["en-XA", false], ...rest.includes("--rtl") ? [["ar-XB", true]] : []];
     for (const [tag, rtl] of sets) {
       for (const ns of app.namespaces) {
-        const p = join7(dir, tag, `${ns}.json`);
+        const p = app.config.catalogLayout === "flat" ? join7(dir, `${ns}.${tag}.json`) : join7(dir, tag, `${ns}.json`);
         mkdirSync3(dirname6(p), { recursive: true });
         writeFileSync3(p, JSON.stringify(pseudoCatalog(app.readNs(source, ns) ?? {}, { rtl }), null, 2) + "\n");
       }
-      console.log(`wrote ${out}/${tag} (${app.namespaces.length} namespace(s)${rtl ? ", right-to-left" : ""})`);
+      console.log(`wrote ${out} ${tag} (${app.namespaces.length} namespace(s)${rtl ? ", right-to-left" : ""})`);
     }
     return 0;
   }
@@ -1557,6 +1579,7 @@ export {
   RenderEvidenceError,
   readRenderEvidence,
   renderErrors,
+  renderBlocked,
   DELTA_SCHEMA_VERSION,
   DeltaSetupError,
   sourceDelta,

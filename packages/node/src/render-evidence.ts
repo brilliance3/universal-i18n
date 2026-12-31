@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { canonicalizeLocale } from '@universal-i18n/core';
+import { canonicalizeLocale, languageOf, resolveLocale, SYSTEM_PREFERENCE } from '@universal-i18n/core';
 import type { LoadedApp } from './config';
 
 /**
@@ -20,7 +20,10 @@ export type RenderEvidence = {
   status: 'pass' | 'fail' | 'not-run';
   browser: string | null;
   /** Per rendered locale: screens and layout findings (high or medium severity). */
-  locales: Array<{ locale: string; registered: boolean; screens: number; findings: number }>;
+  /** registered: matched a registry language; gating: that language is active, so its findings are check errors. */
+  locales: Array<{ locale: string; registered: boolean; gating: boolean; screens: number; findings: number }>;
+  /** Rendered locales that match no registered language (pseudo locales excluded): their findings gate nothing. */
+  unmatched: string[];
   /** Shipped languages with no rendered screen. */
   notRendered: string[];
   findings: RenderFinding[];
@@ -47,15 +50,28 @@ export function readRenderEvidence(app: LoadedApp, file: string): RenderEvidence
   if (r?.kind !== 'bds.render' || typeof r.schemaVersion !== 'string' || !/^1\./.test(r.schemaVersion) || !Array.isArray(r.screens)) {
     throw new RenderEvidenceError(`${file}: not a design-system render report (kind bds.render, schemaVersion 1.x)`);
   }
-  const tags = new Map(app.registry.locales.map((l) => [canonicalizeLocale(l.tag) ?? l.tag, l.tag]));
-  const per = new Map<string, { locale: string; registered: boolean; screens: number; findings: number }>();
+  const reg = app.registry.locales;
+  const all = reg.map((l) => l.tag);
+  const active = new Set(reg.filter((l) => l.status === 'active').map((l) => l.tag));
+  /** The registry language a browser locale shows: the app's own matching (zh-TW → zh-Hant, en-US → en), else the only one of that language (pt → pt-BR, es-MX → es-419). */
+  const match = (c: string): string | null => {
+    if (all.includes(c)) return c;
+    const r = resolveLocale({ preference: SYSTEM_PREFERENCE, deviceLocales: [c], bundledLocales: all });
+    if (r.source === 'device') return r.resolvedLocale;
+    const same = all.filter((t) => languageOf(t) === languageOf(c));
+    return same.length === 1 ? same[0]! : null;
+  };
+  const per = new Map<string, { locale: string; registered: boolean; gating: boolean; screens: number; findings: number }>();
   const findings: RenderFinding[] = [];
+  const unmatched = new Set<string>();
   for (const s of r.screens) {
-    // design-system sets the browser locale; map it back to the registry tag (en-US → en when only en is registered).
     // Pseudo locales (en-XA, ar-XB) stay themselves: never registered, never folded into a language.
     const c = canonicalizeLocale(s.locale ?? '') ?? s.locale ?? 'unknown';
-    const tag = tags.get(c) ?? (/-X[A-Z]$/.test(c) ? c : tags.get(c.split('-')[0]!)) ?? c;
-    const row = per.get(tag) ?? { locale: tag, registered: tags.has(canonicalizeLocale(tag) ?? tag), screens: 0, findings: 0 };
+    const pseudo = /-X[A-Z]$/.test(c);
+    const tag = pseudo ? c : (match(c) ?? c);
+    const registered = !pseudo && all.includes(tag);
+    if (!pseudo && !registered) unmatched.add(c);
+    const row = per.get(tag) ?? { locale: tag, registered, gating: registered && active.has(tag), screens: 0, findings: 0 };
     row.screens += 1;
     for (const f of s.findings ?? []) {
       if (!LAYOUT_RULES.includes(f.rule as (typeof LAYOUT_RULES)[number]) || (f.severity !== 'high' && f.severity !== 'medium')) continue;
@@ -74,16 +90,23 @@ export function readRenderEvidence(app: LoadedApp, file: string): RenderEvidence
     status: !rendered ? 'not-run' : findings.length ? 'fail' : 'pass',
     browser: r.evidence?.browser ?? null,
     locales,
+    unmatched: [...unmatched].sort(),
     notRendered: app.registry.bundledLocales.filter((t) => !per.has(t)),
     findings,
   };
 }
 
 /**
- * check errors for the layout findings of registered languages, named by language (`ar: …`) like the other
+ * check errors for the layout findings of active registry languages, named by language (`ar: …`) like the other
  * per-language errors. Findings of unregistered locales (pseudo en-XA) are in the evidence, not errors.
  */
 export function renderErrors(e: RenderEvidence): string[] {
-  const registered = new Set(e.locales.filter((l) => l.registered).map((l) => l.locale));
-  return e.findings.filter((f) => registered.has(f.locale)).map((f) => `${f.locale}: ${f.rule} on ${f.route ?? '(page)'} at ${f.viewport}${f.selector ? ` (${f.selector})` : ''}${f.detail ? `: ${f.detail}` : ''}`);
+  const gating = renderBlocked(e);
+  return e.findings.filter((f) => gating.includes(f.locale)).map((f) => `${f.locale}: ${f.rule} on ${f.route ?? '(page)'} at ${f.viewport}${f.selector ? ` (${f.selector})` : ''}${f.detail ? `: ${f.detail}` : ''}`);
+}
+
+/** Active registry languages with a layout finding: not release-ready (by the finding's locale, never by message text). */
+export function renderBlocked(e: RenderEvidence): string[] {
+  const gating = new Set(e.locales.filter((l) => l.gating).map((l) => l.locale));
+  return [...new Set(e.findings.filter((f) => gating.has(f.locale)).map((f) => f.locale))];
 }

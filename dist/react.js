@@ -15,8 +15,8 @@ import {
   useBrowserLocales,
   useI18n,
   withUniversalLabel
-} from "./chunk-FBTL5HXC.js";
-import "./chunk-CGXIFAXM.js";
+} from "./chunk-XV3AEDME.js";
+import "./chunk-CHFE3JHB.js";
 export {
   I18nProvider,
   UNIVERSAL_LANGUAGE_LABEL,

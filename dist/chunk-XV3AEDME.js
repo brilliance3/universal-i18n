@@ -8,7 +8,7 @@ import {
   normalizePreference,
   regionOf,
   resolveLocale
-} from "./chunk-CGXIFAXM.js";
+} from "./chunk-CHFE3JHB.js";
 
 // packages/react/src/provider.tsx
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";

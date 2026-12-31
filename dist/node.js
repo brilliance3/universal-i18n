@@ -28,6 +28,7 @@ import {
   readRenderEvidence,
   readReviewLock,
   renderAndroidLocaleConfig,
+  renderBlocked,
   renderErrors,
   renderInfoPlistStrings,
   renderKeys,
@@ -42,8 +43,8 @@ import {
   toolVersion,
   translationQuality,
   validateOptions
-} from "./chunk-PKN7VAEJ.js";
-import "./chunk-CGXIFAXM.js";
+} from "./chunk-7FQHTTTL.js";
+import "./chunk-CHFE3JHB.js";
 
 // packages/node/src/fs-pack-files.ts
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
@@ -95,6 +96,7 @@ export {
   readRenderEvidence,
   readReviewLock,
   renderAndroidLocaleConfig,
+  renderBlocked,
   renderErrors,
   renderInfoPlistStrings,
   renderKeys,

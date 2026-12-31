@@ -156,11 +156,12 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     const sets: Array<[string, boolean]> = [['en-XA', false], ...(rest.includes('--rtl') ? [['ar-XB', true] as [string, boolean]] : [])];
     for (const [tag, rtl] of sets) {
       for (const ns of app.namespaces) {
-        const p = join(dir, tag, `${ns}.json`);
+        // The app's own layout, so the files can be loaded like its catalogs.
+        const p = app.config.catalogLayout === 'flat' ? join(dir, `${ns}.${tag}.json`) : join(dir, tag, `${ns}.json`);
         mkdirSync(dirname(p), { recursive: true });
         writeFileSync(p, JSON.stringify(pseudoCatalog((app.readNs(source, ns) ?? {}) as Record<string, string>, { rtl }), null, 2) + '\n');
       }
-      console.log(`wrote ${out}/${tag} (${app.namespaces.length} namespace(s)${rtl ? ', right-to-left' : ''})`);
+      console.log(`wrote ${out} ${tag} (${app.namespaces.length} namespace(s)${rtl ? ', right-to-left' : ''})`);
     }
     return 0;
   }

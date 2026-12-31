@@ -7,7 +7,7 @@ import { analyzeNamespace, flattenTree, placeholdersOf, type InterpolationStyle,
 import type { LoadedApp } from './config';
 import { runCheck, validateOptions } from './check';
 import { readReviewLock, reviewState } from './review';
-import { renderErrors, type RenderEvidence } from './render-evidence';
+import { renderBlocked, renderErrors, type RenderEvidence } from './render-evidence';
 
 export const CHECK_REPORT_SCHEMA_VERSION = '1.1';
 
@@ -152,15 +152,14 @@ export function translationQuality(app: LoadedApp, tag: string, duplicates = sou
  * text the source or reviewed (machine and draft never are), complete, without broken text, and with a
  * review lock, unchanged since a person approved it.
  */
-export function localeCoverage(app: LoadedApp, opts: { releaseErrors?: string[]; duplicates?: Map<string, string[]>; extraErrors?: string[] } = {}): LocaleCoverage[] {
+export function localeCoverage(app: LoadedApp, opts: { releaseErrors?: string[]; duplicates?: Map<string, string[]>; blocked?: string[] } = {}): LocaleCoverage[] {
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
   const critical = new Set(app.config.critical ?? []);
   const duplicates = opts.duplicates ?? sourceDuplicates(app);
   const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
   // Release-ready always means the release check passes for that language, with or without --release.
-  // extraErrors: errors from outside the files, such as layout findings of a render (check --render).
-  const releaseErrors = [...(opts.releaseErrors ?? runCheck(app, { release: true }).errors), ...(opts.extraErrors ?? [])];
+  const releaseErrors = opts.releaseErrors ?? runCheck(app, { release: true }).errors;
   const tags = app.registry.locales.map((l) => l.tag);
   const named = releaseErrors.map((e) => tags.filter((t) => namesTag(e, t)));
   return app.registry.locales.map((entry) => {
@@ -202,7 +201,8 @@ export function localeCoverage(app: LoadedApp, opts: { releaseErrors?: string[];
       if (outdated !== false) blockers.push('review-outdated');
     }
     // An error naming this language, or naming no registered language (it may concern any of them).
-    if (named.some((n) => n.length === 0 || n.includes(entry.tag))) blockers.push('release-check-failed');
+    // blocked: languages failing a check outside the files, such as layout findings of a render (check --render).
+    if (named.some((n) => n.length === 0 || n.includes(entry.tag)) || opts.blocked?.includes(entry.tag)) blockers.push('release-check-failed');
     return {
       tag: entry.tag,
       tier: entry.tier,
@@ -299,10 +299,11 @@ export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Dat
   const git = gitState(app);
   const version = versionOrNull();
   const duplicates = sourceDuplicates(app);
-  const coverage = localeCoverage(app, { releaseErrors: release ? fileErrors : undefined, duplicates, extraErrors: r0 ? renderErrors(r0) : undefined });
+  const coverage = localeCoverage(app, { releaseErrors: release ? fileErrors : undefined, duplicates, blocked: r0 ? renderBlocked(r0) : undefined });
   const r = opts.render;
   const limitations = [r ? RENDER_NOTE : RUNTIME_NOTE];
   if (r?.status === 'not-run') limitations.push('the render report has no rendered screens (no browser, or device screenshots only)');
+  if (r?.unmatched.length) limitations.push(`rendered locales that match no registered language (their findings gate nothing): ${r.unmatched.join(', ')}`);
   if (r?.notRendered.length) limitations.push(`shipped languages with no rendered screen: ${r.notRendered.join(', ')}`);
   if (version === null) limitations.push('the installed package has no package.json: version unknown');
   if (git.commit === null) limitations.push('not a git checkout holding the registry (or git unavailable): no commit recorded');
