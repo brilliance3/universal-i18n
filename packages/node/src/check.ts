@@ -76,14 +76,15 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
         else {
           const a = analyzeNamespace(entry.tag, ns, src, {}, vopts);
           total += a.total;
-          missing += a.missing.length;
+          missing += a.missingKeys;
         }
         continue;
       }
       const a = analyzeNamespace(entry.tag, ns, src, tgt, vopts);
       errors.push(...a.errors);
-      total += a.total;
-      missing += a.missing.length;
+      // Coverage counts keys, a plural group once: per-form counts gave over 100% missing for Arabic.
+      total += analyzeNamespace(source, ns, src, src, vopts).total;
+      missing += a.total ? a.missingKeys : analyzeNamespace(source, ns, src, src, vopts).total;
       if (shipped) errors.push(...a.missing);
     }
     if (!shipped) notes.push(`${entry.tag} (${entry.status}): ${total ? Math.round(((total - missing) / total) * 100) : 0}% translated — not offered until it is complete and active`);

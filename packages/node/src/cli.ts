@@ -1,5 +1,6 @@
 /**
- * universal-i18n check [--release] [--config <file>]   CI gate (exit 1 on any problem)
+ * universal-i18n check [--release] [--json] [--config <file>]   CI gate (exit 1 on any problem; --json: one report on stdout)
+ * universal-i18n --version                            the installed version
  * universal-i18n generate [--config <file>]            writes key types, resources, native locale lists
  * universal-i18n audit [--strict] [--json]              hard-coded text, dynamic and unused keys, physical CSS (report only)
  *   without a config: audit [--source ko] [--dir src]... scans source files only, writes nothing
@@ -14,13 +15,25 @@ import { generatedFiles, runCheck } from './check';
 import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
 import { languageFacts } from '@universal-i18n/core';
 import { initApp } from './init';
+import { checkErrorReport, checkReport, toolVersion } from './report';
 import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <check [--release] | generate | audit [--strict] [--json] [--source ko] [--dir src] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
+  if (cmd === '--version') {
+    try {
+      console.log(toolVersion());
+      return 0;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 2;
+    }
+  }
+  // Paths in error messages relative to where the command ran, so a report does not depend on the checkout path.
+  const relativeTo = (m: string) => m.split(`${resolve(cwd)}/`).join('');
   const opt = (name: string) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : undefined;
@@ -53,11 +66,13 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     const note = `no ${CONFIG_FILE}: scanned ${dirs.length ? dirs.join(', ') : 'src'} as a ${source} app; unused keys and right-to-left CSS need the config (npx universal-i18n init)`;
     return printAudit(r, rest, note);
   }
+  const json = cmd === 'check' && rest.includes('--json');
   let app;
   try {
     app = loadApp(resolve(cwd, configPath));
   } catch (e) {
     console.error(`universal-i18n: ${(e as Error).message}`);
+    if (json) console.log(JSON.stringify(checkErrorReport(relativeTo((e as Error).message), { release: rest.includes('--release') }), null, 2));
     console.error(USAGE);
     return 2;
   }
@@ -74,6 +89,20 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
   }
   if (cmd === 'check') {
     const release = rest.includes('--release');
+    if (json) {
+      // One JSON document on stdout, nothing else; the exit code is the same as without --json.
+      let report;
+      try {
+        report = checkReport(app, { release });
+      } catch (e) {
+        // A catalog that is not JSON: still one JSON document, as a config error (exit 2).
+        console.error(`universal-i18n: ${(e as Error).message}`);
+        console.log(JSON.stringify(checkErrorReport(relativeTo((e as Error).message), { release }), null, 2));
+        return 2;
+      }
+      console.log(JSON.stringify(report, null, 2));
+      return report.status === 'pass' ? 0 : 1;
+    }
     const { errors, notes } = runCheck(app, { release });
     for (const n of notes) console.log(`note: ${n}`);
     if (errors.length) {
