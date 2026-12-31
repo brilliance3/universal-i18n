@@ -25,12 +25,12 @@ function loadApp(configPath = CONFIG_FILE) {
   const file = resolve(configPath);
   if (!existsSync(file)) throw new Error(`${configPath} not found`);
   const root = dirname(file);
-  const config = JSON.parse(readFileSync(file, "utf8"));
+  const config2 = JSON.parse(readFileSync(file, "utf8"));
   const path = (rel) => resolve(root, rel);
-  const rawRegistry = JSON.parse(readFileSync(path(config.registry), "utf8"));
+  const rawRegistry = JSON.parse(readFileSync(path(config2.registry), "utf8"));
   const registry = createRegistry(rawRegistry);
-  const catalogDir = path(config.catalogs);
-  const layout = config.catalogLayout ?? "folders";
+  const catalogDir = path(config2.catalogs);
+  const layout = config2.catalogLayout ?? "folders";
   if (layout !== "folders" && layout !== "flat") throw new Error(`catalogLayout must be "folders" or "flat", not ${JSON.stringify(layout)}`);
   const catalogFile = (locale, ns) => layout === "flat" ? `${ns}.${locale}.json` : `${locale}/${ns}.json`;
   const flatFiles = () => existsSync(catalogDir) ? readdirSync(catalogDir).map((f) => /^([^.]+)\.([^.]+)\.json$/.exec(f)).filter((m) => !!m).map((m) => [m[1], m[2]]) : [];
@@ -52,10 +52,10 @@ function loadApp(configPath = CONFIG_FILE) {
     return existsSync(d) ? readdirSync(d).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort() : null;
   };
   const namespaces = listNs(rawRegistry.keySource) ?? [];
-  const separate = config.separateNamespaces ?? [];
+  const separate = config2.separateNamespaces ?? [];
   return {
     root,
-    config,
+    config: config2,
     registry,
     rawRegistry,
     catalogDir,
@@ -163,8 +163,8 @@ function readNativeStrings(app, tag) {
 }
 
 // packages/node/src/review.ts
-import { existsSync as existsSync4, mkdirSync, readFileSync as readFileSync4, writeFileSync } from "fs";
-import { dirname as dirname3 } from "path";
+import { existsSync as existsSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync5, writeFileSync as writeFileSync2 } from "fs";
+import { dirname as dirname4 } from "path";
 
 // packages/node/src/catalog-groups.ts
 import { createHash } from "crypto";
@@ -194,14 +194,175 @@ function missingKeys(tag, src, tgt) {
 var bare = () => /* @__PURE__ */ Object.create(null);
 
 // packages/node/src/check.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3 } from "fs";
-import { join as join3 } from "path";
-import { relative, dirname as dirname2 } from "path";
+import { existsSync as existsSync4, readFileSync as readFileSync4 } from "fs";
+import { join as join4 } from "path";
+import { relative, dirname as dirname3 } from "path";
+
+// packages/node/src/store.ts
+import { existsSync as existsSync3, mkdirSync, readdirSync as readdirSync2, readFileSync as readFileSync3, writeFileSync } from "fs";
+import { dirname as dirname2, join as join3 } from "path";
+var STORE_FIELDS = {
+  appStore: [
+    { field: "name", max: 30, required: true, file: "name.txt" },
+    { field: "subtitle", max: 30, required: false, file: "subtitle.txt" },
+    { field: "keywords", max: 100, required: true, file: "keywords.txt" },
+    { field: "promotionalText", max: 170, required: false, file: "promotional_text.txt" },
+    { field: "description", max: 4e3, required: true, file: "description.txt" },
+    { field: "releaseNotes", max: 4e3, required: false, file: "release_notes.txt" }
+  ],
+  googlePlay: [
+    { field: "title", max: 30, required: true, file: "title.txt" },
+    { field: "shortDescription", max: 80, required: true, file: "short_description.txt" },
+    { field: "fullDescription", max: 4e3, required: true, file: "full_description.txt" },
+    { field: "releaseNotes", max: 500, required: false, file: "changelogs/default.txt" }
+  ]
+};
+var STORE_LOCALES = {
+  ko: { appStore: "ko", googlePlay: "ko-KR" },
+  en: { appStore: "en-US", googlePlay: "en-US" },
+  ja: { appStore: "ja", googlePlay: "ja-JP" },
+  "zh-Hans": { appStore: "zh-Hans", googlePlay: "zh-CN" },
+  "zh-Hant": { appStore: "zh-Hant", googlePlay: "zh-TW" },
+  es: { appStore: "es-ES", googlePlay: "es-ES" },
+  fr: { appStore: "fr-FR", googlePlay: "fr-FR" },
+  de: { appStore: "de-DE", googlePlay: "de-DE" },
+  "pt-BR": { appStore: "pt-BR", googlePlay: "pt-BR" },
+  "pt-PT": { appStore: "pt-PT", googlePlay: "pt-PT" },
+  it: { appStore: "it", googlePlay: "it-IT" },
+  nl: { appStore: "nl-NL", googlePlay: "nl-NL" },
+  pl: { appStore: "pl", googlePlay: "pl-PL" },
+  ru: { appStore: "ru", googlePlay: "ru-RU" },
+  tr: { appStore: "tr", googlePlay: "tr-TR" },
+  ar: { appStore: "ar-SA", googlePlay: "ar" },
+  hi: { appStore: "hi", googlePlay: "hi-IN" },
+  id: { appStore: "id", googlePlay: "id" },
+  vi: { appStore: "vi", googlePlay: "vi" },
+  th: { appStore: "th", googlePlay: "th" },
+  uk: { appStore: "uk", googlePlay: "uk" },
+  cs: { appStore: "cs", googlePlay: "cs-CZ" },
+  ro: { appStore: "ro", googlePlay: "ro" },
+  hu: { appStore: "hu", googlePlay: "hu-HU" },
+  el: { appStore: "el", googlePlay: "el-GR" },
+  he: { appStore: "he", googlePlay: "iw-IL" },
+  fa: { appStore: null, googlePlay: "fa" },
+  ur: { appStore: null, googlePlay: "ur" },
+  bn: { appStore: null, googlePlay: "bn-BD" },
+  ta: { appStore: null, googlePlay: "ta-IN" },
+  te: { appStore: null, googlePlay: "te-IN" },
+  ms: { appStore: "ms", googlePlay: "ms" },
+  fil: { appStore: null, googlePlay: "fil" },
+  sw: { appStore: null, googlePlay: "sw" },
+  af: { appStore: null, googlePlay: "af" },
+  da: { appStore: "da", googlePlay: "da-DK" },
+  sv: { appStore: "sv", googlePlay: "sv-SE" },
+  nb: { appStore: "no", googlePlay: "no-NO" },
+  fi: { appStore: "fi", googlePlay: "fi-FI" }
+};
+var length = (s) => [...s].length;
+function config(app) {
+  const c = app.config.storeListing;
+  return { dir: c.dir, platforms: c.platforms ?? ["appStore", "googlePlay"], overrides: { appStore: c.appStoreLocales ?? {}, googlePlay: c.playLocales ?? {} } };
+}
+function storeLocale(app, tag, platform) {
+  const o = config(app).overrides[platform][tag];
+  return o ?? STORE_LOCALES[tag]?.[platform] ?? null;
+}
+function readListing(app, tag) {
+  const p = app.path(join3(config(app).dir, `${tag}.json`));
+  if (!existsSync3(p)) return null;
+  try {
+    const v = JSON.parse(readFileSync3(p, "utf8"));
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    throw new Error(`${config(app).dir}/${tag}.json: not JSON`);
+  }
+}
+function checkStoreListings(app, release) {
+  if (!app.config.storeListing) return { errors: [], notes: [] };
+  const { dir, platforms } = config(app);
+  const errors = [];
+  const notes = [];
+  const shipped = app.registry.bundledLocales;
+  const abs = app.path(dir);
+  const files = existsSync3(abs) ? readdirSync2(abs).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)) : [];
+  for (const tag of files) if (!app.registry.entry(tag)) errors.push(`${dir}/${tag}.json: ${tag} is not in the registry`);
+  for (const tag of shipped) {
+    let l;
+    try {
+      l = readListing(app, tag);
+    } catch (e) {
+      errors.push(e.message);
+      continue;
+    }
+    if (!l) {
+      if (release) errors.push(`${dir}/${tag}.json missing (store listing of a shipped language)`);
+      continue;
+    }
+    for (const platform of platforms) {
+      if (!storeLocale(app, tag, platform)) {
+        errors.push(`${dir}/${tag}.json: no ${platform === "appStore" ? "App Store" : "Google Play"} locale known for ${tag} (set storeListing.${platform === "appStore" ? "appStoreLocales" : "playLocales"}.${tag} if the store offers one)`);
+        continue;
+      }
+      const section = l[platform] ?? {};
+      for (const f of STORE_FIELDS[platform]) {
+        const v = section[f.field];
+        if (v !== void 0 && typeof v !== "string") errors.push(`${dir}/${tag}.json: ${platform}.${f.field} is not text`);
+        else if (!v?.trim()) {
+          if (f.required) errors.push(`${dir}/${tag}.json: ${platform}.${f.field} missing`);
+        } else if (length(v) > f.max) errors.push(`${dir}/${tag}.json: ${platform}.${f.field} is ${length(v)} characters, the store allows ${f.max}`);
+      }
+    }
+    const status = app.registry.entry(tag).reviewStatus;
+    if (status === "machine" || status === "draft") notes.push(`${tag}: store listing with ${status} app text: have a person read it before submitting`);
+  }
+  return { errors, notes };
+}
+function exportStoreListings(app, out) {
+  const { errors } = checkStoreListings(app, true);
+  if (errors.length) return { files: [], errors };
+  const { platforms } = config(app);
+  const files = [];
+  for (const tag of app.registry.bundledLocales) {
+    const l = readListing(app, tag);
+    for (const platform of platforms) {
+      const code = storeLocale(app, tag, platform);
+      const section = l[platform] ?? {};
+      for (const f of STORE_FIELDS[platform]) {
+        const v = section[f.field]?.trim();
+        if (!v) continue;
+        const rel = platform === "appStore" ? join3(code, f.file) : join3("android", code, f.file);
+        const p = join3(out, rel);
+        mkdirSync(dirname2(p), { recursive: true });
+        writeFileSync(p, v + "\n");
+        files.push(rel);
+      }
+    }
+  }
+  return { files, errors: [] };
+}
+function storeBrief(app) {
+  const { dir } = config(app);
+  const source = app.rawRegistry.keySource;
+  const { errors } = checkStoreListings(app, true);
+  const languages = app.registry.bundledLocales.filter((t) => t !== source).map((tag) => {
+    const mine = errors.filter((e) => e.startsWith(`${dir}/${tag}.json`));
+    return { tag, appStore: storeLocale(app, tag, "appStore"), googlePlay: storeLocale(app, tag, "googlePlay"), missing: !existsSync3(app.path(join3(dir, `${tag}.json`))), errors: mine };
+  }).filter((l) => l.missing || l.errors.length);
+  let sourceListing = null;
+  try {
+    sourceListing = readListing(app, source);
+  } catch {
+    sourceListing = null;
+  }
+  return { source, sourceListing, limits: STORE_FIELDS, languages };
+}
+
+// packages/node/src/check.ts
 function validateOptions(app) {
   return { interpolation: app.config.interpolation ?? "single", scriptGuard: app.config.scriptGuard === false ? false : void 0 };
 }
 function catalogImportPath(app, generatedFile) {
-  const rel = relative(dirname2(app.path(generatedFile)), app.catalogDir).replace(/\\/g, "/");
+  const rel = relative(dirname3(app.path(generatedFile)), app.catalogDir).replace(/\\/g, "/");
   return rel.startsWith(".") ? rel : `./${rel}`;
 }
 function generatedFiles(app) {
@@ -262,7 +423,7 @@ function runCheck(app, opts = {}) {
   }
   for (const f of generatedFiles(app)) {
     const p = app.path(f.path);
-    if (!existsSync3(p) || readFileSync3(p, "utf8") !== f.content) errors.push(`${f.path} is out of date: run universal-i18n generate`);
+    if (!existsSync4(p) || readFileSync4(p, "utf8") !== f.content) errors.push(`${f.path} is out of date: run universal-i18n generate`);
   }
   const n = app.config.nativeStrings;
   if (n) {
@@ -277,6 +438,9 @@ function runCheck(app, opts = {}) {
     }
     if (opts.release) errors.push(...checkIosNative(app), ...checkAndroidNative(app));
   }
+  const store = checkStoreListings(app, opts.release ?? false);
+  errors.push(...store.errors);
+  notes.push(...store.notes);
   const review2 = checkReviewLock(app, opts.release ?? false);
   errors.push(...review2.errors);
   notes.push(...review2.notes);
@@ -288,7 +452,7 @@ function checkIosNative(app) {
   const errors = [];
   const shipped = supportedLocales(app).locales;
   if (n.iosInfoPlist) {
-    const plist = readFileSync3(app.path(n.iosInfoPlist), "utf8");
+    const plist = readFileSync4(app.path(n.iosInfoPlist), "utf8");
     const keys = [...plist.matchAll(/<key>\s*([^<\s]+)\s*<\/key>/g)].map((m) => m[1]).filter((k) => USER_VISIBLE_PLIST_KEY.test(k));
     for (const key of [...new Set(keys)].sort()) {
       for (const tag of shipped) {
@@ -300,7 +464,7 @@ function checkIosNative(app) {
     }
   }
   if (n.iosProject) {
-    const project = readFileSync3(app.path(n.iosProject), "utf8");
+    const project = readFileSync4(app.path(n.iosProject), "utf8");
     if (!/\bInfoPlist\.strings\b/.test(project)) {
       errors.push(`${n.iosProject}: InfoPlist.strings is not in the Xcode project, so iOS never reads it (Xcode: add the .lproj files to the App target, then Localize)`);
     }
@@ -340,14 +504,14 @@ function checkAndroidNative(app) {
   const keys = n.android?.length ? n.android : ["app_name"];
   for (const tag of supportedLocales(app).locales) {
     const dirs = [...androidValuesDirs(tag), ...tag === n.androidDefaultLocale ? ["values"] : []];
-    const dir = dirs.find((d) => existsSync3(join3(app.path(res), d, "strings.xml")));
+    const dir = dirs.find((d) => existsSync4(join4(app.path(res), d, "strings.xml")));
     if (!dir) {
       const shown = androidValuesDirs(tag).filter((d, i) => i === 0 || /^values-(zh-r|iw|in|ji)/.test(d));
       const hint = n.androidDefaultLocale ? "" : " (or set nativeStrings.androidDefaultLocale to the language of values/)";
       errors.push(`${res}: no strings.xml for ${tag} (${shown[0]}/${shown.length > 1 ? ` or ${shown[1]}/\u2026` : ""}): ${keys.join(", ")} fall back to another language${hint}`);
       continue;
     }
-    const xml = readFileSync3(join3(app.path(res), dir, "strings.xml"), "utf8");
+    const xml = readFileSync4(join4(app.path(res), dir, "strings.xml"), "utf8");
     for (const k of keys) if (!androidString(xml, k)) errors.push(`${res}/${dir}/strings.xml: ${k} has no ${tag} text`);
   }
   return errors;
@@ -371,10 +535,10 @@ function readReviewLock(app) {
   const rel = lockPath(app);
   const file = app.path(rel);
   const empty = { schemaVersion: 1, keySource: app.rawRegistry.keySource, locales: {} };
-  if (!existsSync4(file)) return empty;
+  if (!existsSync5(file)) return empty;
   let raw;
   try {
-    raw = JSON.parse(readFileSync4(file, "utf8"));
+    raw = JSON.parse(readFileSync5(file, "utf8"));
   } catch (e) {
     throw new Error(`${rel}: not JSON (${e.message})`);
   }
@@ -492,16 +656,16 @@ function approveReview(app, tag, opts = {}) {
   }
   lock.locales[tag] = next;
   const file = app.path(lockPath(app));
-  mkdirSync(dirname3(file), { recursive: true });
+  mkdirSync2(dirname4(file), { recursive: true });
   const sorted = (o, depth) => depth === 0 ? o : Object.fromEntries(Object.keys(o).sort().map((k) => [k, sorted(o[k], depth - 1)]));
-  writeFileSync(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted(lock.locales, 3) }, null, 2)}
+  writeFileSync2(file, `${JSON.stringify({ schemaVersion: 1, keySource: lock.keySource, locales: sorted(lock.locales, 3) }, null, 2)}
 `);
   return { approved, errors };
 }
 
 // packages/node/src/audit.ts
-import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync5, statSync } from "fs";
-import { join as join4, relative as relative2, sep } from "path";
+import { existsSync as existsSync6, readdirSync as readdirSync3, readFileSync as readFileSync6, statSync } from "fs";
+import { join as join5, relative as relative2, sep } from "path";
 var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css", "locale-format"];
 var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".less"];
 var CSS = /\.(css|scss|less)$/;
@@ -561,9 +725,9 @@ function suggestKey(file, text) {
   return `${ns}.${key}`;
 }
 function walk(dir, exts, out = []) {
-  if (!existsSync5(dir)) return out;
-  for (const f of readdirSync2(dir)) {
-    const p = join4(dir, f);
+  if (!existsSync6(dir)) return out;
+  for (const f of readdirSync3(dir)) {
+    const p = join5(dir, f);
     if (statSync(p).isDirectory()) {
       if (f !== "node_modules" && !f.startsWith(".")) walk(p, exts, out);
     } else if (exts.some((e) => f.endsWith(e)) && !/\.(test|spec)\.[cm]?[tj]sx?$/.test(f) && !f.endsWith(".d.ts")) out.push(p);
@@ -580,12 +744,12 @@ function sourceKeys(app) {
 }
 var hasWord = (s) => /\p{L}{2,}/u.test(s);
 function auditApp(app) {
-  const { config, registry, root } = app;
-  const generated = Object.values(config.generated ?? {}).filter((p) => typeof p === "string");
+  const { config: config2, registry, root } = app;
+  const generated = Object.values(config2.generated ?? {}).filter((p) => typeof p === "string");
   return auditSources({
     root,
-    audit: config.audit,
-    skip: [config.catalogs, ...generated],
+    audit: config2.audit,
+    skip: [config2.catalogs, ...generated],
     keySource: app.rawRegistry.keySource,
     rtl: registry.locales.some((l) => l.direction === "rtl"),
     keys: sourceKeys(app)
@@ -597,7 +761,7 @@ function auditSources(input) {
   const dirs = audit?.dirs ?? ["src"];
   const exts = audit?.extensions ?? DEFAULT_EXTENSIONS;
   const skip = [...input.skip ?? [], ...audit?.ignore ?? []].map((p) => p.replace(/^\.\//, "").split(/[\\/]/).join(sep));
-  const files = dirs.flatMap((d) => walk(join4(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
+  const files = dirs.flatMap((d) => walk(join5(root, d), exts)).map((abs) => ({ abs, rel: relative2(root, abs) })).filter(({ rel }) => !skip.some((s) => rel === s || rel.startsWith(s + sep))).sort((a, b) => a.rel.localeCompare(b.rel));
   const script = SOURCE_SCRIPTS[(input.keySource ?? "ko").split("-")[0]];
   const fns = (audit?.functions ?? ["t"]).map((f) => f.replace(/[.$]/g, "\\$&")).join("|");
   const callRe = new RegExp(`(?:^|[^\\w.$])(${fns})\\(\\s*`, "g");
@@ -606,7 +770,7 @@ function auditSources(input) {
   const texts = [];
   const dynamicPrefixes = [];
   for (const { abs, rel } of files) {
-    const original = readFileSync5(abs, "utf8");
+    const original = readFileSync6(abs, "utf8");
     const isCss = CSS.test(rel);
     const code = stripComments(original, isCss);
     texts.push(code);
@@ -729,8 +893,8 @@ function formatAudit(r, app) {
 }
 
 // packages/node/src/init.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "fs";
-import { dirname as dirname4, join as join5 } from "path";
+import { existsSync as existsSync7, mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "fs";
+import { dirname as dirname5, join as join6 } from "path";
 var none = { ui: true, payment: false, legal: false };
 function initApp(root, opts = {}) {
   const source = opts.source ?? "ko";
@@ -744,7 +908,7 @@ function initApp(root, opts = {}) {
     }
   }
   const registry = { keySource: source, translationSource: source, fallbacks: ["en"], locales };
-  const config = {
+  const config2 = {
     registry: "locales/registry.json",
     catalogs: "locales/catalogs",
     critical: [],
@@ -757,33 +921,33 @@ function initApp(root, opts = {}) {
     audit: { dirs: ["src"] }
   };
   const values = [
-    [CONFIG_FILE, config],
-    [config.registry, registry],
-    ...[.../* @__PURE__ */ new Set([source, "en"])].map((tag) => [`${config.catalogs}/${tag}/${ns}.json`, {}])
+    [CONFIG_FILE, config2],
+    [config2.registry, registry],
+    ...[.../* @__PURE__ */ new Set([source, "en"])].map((tag) => [`${config2.catalogs}/${tag}/${ns}.json`, {}])
   ];
-  const taken = values.map(([p]) => p).filter((p) => existsSync6(join5(root, p)));
+  const taken = values.map(([p]) => p).filter((p) => existsSync7(join6(root, p)));
   if (taken.length) throw new Error(`already exists: ${taken.join(", ")} (init never overwrites; edit the files instead)`);
   const write = (rel, text) => {
-    mkdirSync2(dirname4(join5(root, rel)), { recursive: true });
-    writeFileSync2(join5(root, rel), text);
+    mkdirSync3(dirname5(join6(root, rel)), { recursive: true });
+    writeFileSync3(join6(root, rel), text);
   };
   for (const [p, v] of values) write(p, `${JSON.stringify(v, null, 2)}
 `);
-  const generated = generatedFiles(loadApp(join5(root, CONFIG_FILE)));
+  const generated = generatedFiles(loadApp(join6(root, CONFIG_FILE)));
   for (const f of generated) write(f.path, f.content);
   return [...values.map(([p]) => p), ...generated.map((f) => f.path)];
 }
 
 // packages/node/src/render-evidence.ts
 import { createHash as createHash2 } from "crypto";
-import { readFileSync as readFileSync6 } from "fs";
+import { readFileSync as readFileSync7 } from "fs";
 var LAYOUT_RULES = ["render/overflow-x", "render/text-clipped", "render/load-failed", "render/page-error"];
 var RenderEvidenceError = class extends Error {
 };
 function readRenderEvidence(app, file) {
   let raw;
   try {
-    raw = readFileSync6(file, "utf8");
+    raw = readFileSync7(file, "utf8");
   } catch {
     throw new RenderEvidenceError(`${file}: cannot be read`);
   }
@@ -981,21 +1145,21 @@ function formatDelta(d) {
 // packages/node/src/report.ts
 import { execFileSync as execFileSync2 } from "child_process";
 import { createHash as createHash3 } from "crypto";
-import { existsSync as existsSync7, readFileSync as readFileSync7 } from "fs";
-import { dirname as dirname5, join as join6 } from "path";
+import { existsSync as existsSync8, readFileSync as readFileSync8 } from "fs";
+import { dirname as dirname6, join as join7 } from "path";
 import { fileURLToPath } from "url";
 var CHECK_REPORT_SCHEMA_VERSION = "1.1";
 var cachedVersion;
 function toolVersion() {
   if (cachedVersion) return cachedVersion;
-  let dir = dirname5(fileURLToPath(import.meta.url));
+  let dir = dirname6(fileURLToPath(import.meta.url));
   for (; ; ) {
-    const p = join6(dir, "package.json");
-    if (existsSync7(p)) {
-      const pkg = JSON.parse(readFileSync7(p, "utf8"));
+    const p = join7(dir, "package.json");
+    if (existsSync8(p)) {
+      const pkg = JSON.parse(readFileSync8(p, "utf8"));
       if (pkg.name === "universal-i18n" && pkg.version) return cachedVersion = pkg.version;
     }
-    const up = dirname5(dir);
+    const up = dirname6(dir);
     if (up === dir) throw new Error("universal-i18n: package.json not found next to the installed files");
     dir = up;
   }
@@ -1140,6 +1304,7 @@ function gitState(app) {
         for (const p of [n.dir, n.iosInfoPlist, n.iosProject, n.androidRes]) if (p) paths.push(app.path(p));
       }
       if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
+      if (app.config.storeListing) paths.push(app.path(app.config.storeListing.dir));
       dirty = git2(cwd, ["status", "--porcelain", "--", ...new Set(paths)]) !== "";
     } catch {
       dirty = null;
@@ -1281,9 +1446,9 @@ function formatLocaleDetail(app, tag) {
 }
 
 // packages/node/src/cli.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "fs";
-import { dirname as dirname6, join as join7, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+import { existsSync as existsSync9, mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
+import { dirname as dirname7, join as join8, resolve as resolve2 } from "path";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | store export --out <dir> | store brief [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
@@ -1321,7 +1486,7 @@ function main(argv, cwd = process.cwd()) {
     return 0;
   }
   const configPath = opt("config") ?? CONFIG_FILE;
-  if (cmd === "audit" && !opt("config") && !existsSync8(resolve2(cwd, configPath))) {
+  if (cmd === "audit" && !opt("config") && !existsSync9(resolve2(cwd, configPath))) {
     const source = opt("source") ?? "ko";
     if (!languageFacts(source)) {
       console.error(`universal-i18n audit: --source ${source} is not in the 39-language list`);
@@ -1393,6 +1558,41 @@ function main(argv, cwd = process.cwd()) {
     }
     return 0;
   }
+  if (cmd === "store") {
+    const sub = rest[0];
+    if (!app.config.storeListing) {
+      console.error('universal-i18n store: set "storeListing": { "dir": "store/listing" } in the config first');
+      return 2;
+    }
+    try {
+      if (sub === "export") {
+        const out = opt("out");
+        if (!out || out.startsWith("--")) return usage("store export: --out <dir> is required (e.g. fastlane/metadata)");
+        const r = exportStoreListings(app, resolve2(cwd, out));
+        if (r.errors.length) {
+          console.error(r.errors.join("\n"));
+          console.error(`
+nothing written: fix the ${r.errors.length} problem(s) above first`);
+          return 1;
+        }
+        for (const f of r.files) console.log(`wrote ${out}/${f}`);
+        return 0;
+      }
+      if (sub === "brief") {
+        const b = storeBrief(app);
+        if (rest.includes("--json")) console.log(JSON.stringify(b, null, 2));
+        else {
+          console.log(`store listings to write or fix: ${b.languages.length}${b.sourceListing ? "" : ` (no ${b.source} listing to translate from)`}`);
+          for (const l of b.languages) console.log(`- ${l.tag} (App Store ${l.appStore ?? "none"}, Google Play ${l.googlePlay ?? "none"}): ${l.missing ? "missing" : l.errors.join("; ")}`);
+        }
+        return 0;
+      }
+    } catch (e) {
+      console.error(`universal-i18n store: ${e.message}`);
+      return 2;
+    }
+    return usage("store: export --out <dir> | brief [--json]");
+  }
   if (cmd === "pseudo") {
     const oi = rest.indexOf("--out");
     const out = oi >= 0 ? rest[oi + 1] : void 0;
@@ -1410,9 +1610,9 @@ function main(argv, cwd = process.cwd()) {
     const sets = [["en-XA", false], ...rest.includes("--rtl") ? [["ar-XB", true]] : []];
     for (const [tag, rtl] of sets) {
       for (const ns of app.namespaces) {
-        const p = app.config.catalogLayout === "flat" ? join7(dir, `${ns}.${tag}.json`) : join7(dir, tag, `${ns}.json`);
-        mkdirSync3(dirname6(p), { recursive: true });
-        writeFileSync3(p, JSON.stringify(pseudoCatalog(app.readNs(source, ns) ?? {}, { rtl }), null, 2) + "\n");
+        const p = app.config.catalogLayout === "flat" ? join8(dir, `${ns}.${tag}.json`) : join8(dir, tag, `${ns}.json`);
+        mkdirSync4(dirname7(p), { recursive: true });
+        writeFileSync4(p, JSON.stringify(pseudoCatalog(app.readNs(source, ns) ?? {}, { rtl }), null, 2) + "\n");
       }
       console.log(`wrote ${out} ${tag} (${app.namespaces.length} namespace(s)${rtl ? ", right-to-left" : ""})`);
     }
@@ -1421,8 +1621,8 @@ function main(argv, cwd = process.cwd()) {
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
-      mkdirSync3(dirname6(p), { recursive: true });
-      writeFileSync3(p, f.content);
+      mkdirSync4(dirname7(p), { recursive: true });
+      writeFileSync4(p, f.content);
       console.log(`wrote ${f.path}`);
     }
     return 0;
@@ -1565,6 +1765,13 @@ export {
   reviewState,
   checkReviewLock,
   approveReview,
+  STORE_FIELDS,
+  STORE_LOCALES,
+  storeLocale,
+  readListing,
+  checkStoreListings,
+  exportStoreListings,
+  storeBrief,
   validateOptions,
   catalogImportPath,
   generatedFiles,

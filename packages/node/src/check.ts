@@ -5,6 +5,7 @@ import type { LoadedApp } from './config';
 import { readNativeStrings, renderAndroidLocaleConfig, renderInfoPlistStrings, renderKeys, renderResources, renderSupportedLocales, supportedLocales } from './generate';
 import { relative, dirname } from 'node:path';
 import { checkReviewLock } from './review';
+import { checkStoreListings } from './store';
 
 export type CheckResult = { errors: string[]; notes: string[] };
 
@@ -112,6 +113,9 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
     }
     if (opts.release) errors.push(...checkIosNative(app), ...checkAndroidNative(app));
   }
+  const store = checkStoreListings(app, opts.release ?? false);
+  errors.push(...store.errors);
+  notes.push(...store.notes);
   const review = checkReviewLock(app, opts.release ?? false);
   errors.push(...review.errors);
   notes.push(...review.notes);

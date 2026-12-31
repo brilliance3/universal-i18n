@@ -10,3 +10,4 @@ export * from './report.js';
 export * from './review.js';
 export * from './delta.js';
 export * from './render-evidence.js';
+export * from './store.js';

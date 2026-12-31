@@ -10,3 +10,4 @@ export * from './report';
 export * from './review';
 export * from './delta';
 export * from './render-evidence';
+export * from './store';

@@ -260,6 +260,7 @@ function gitState(app: LoadedApp): { commit: string | null; dirty: boolean | nul
       const n = app.config.nativeStrings;
       if (n) for (const p of [n.dir, n.iosInfoPlist, n.iosProject, n.androidRes]) if (p) paths.push(app.path(p));
       if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
+      if (app.config.storeListing) paths.push(app.path(app.config.storeListing.dir));
       dirty = git(cwd, ['status', '--porcelain', '--', ...new Set(paths)]) !== '';
     } catch {
       dirty = null;

@@ -16,12 +16,13 @@ import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
 import { languageFacts, pseudoCatalog } from '@universal-i18n/core';
 import { initApp } from './init';
 import { readRenderEvidence, renderErrors, RenderEvidenceError, type RenderEvidence } from './render-evidence';
+import { exportStoreListings, storeBrief } from './store';
 import { DeltaSetupError, formatDelta, sourceDelta } from './delta';
 import { checkErrorReport, checkReport, formatLocaleDetail, formatLocaleReport, toolVersion } from './report';
 import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | store export --out <dir> | store brief [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -135,6 +136,40 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
       return 2;
     }
     return 0;
+  }
+  if (cmd === 'store') {
+    const sub = rest[0];
+    if (!app.config.storeListing) {
+      console.error('universal-i18n store: set "storeListing": { "dir": "store/listing" } in the config first');
+      return 2;
+    }
+    try {
+      if (sub === 'export') {
+        const out = opt('out');
+        if (!out || out.startsWith('--')) return usage('store export: --out <dir> is required (e.g. fastlane/metadata)');
+        const r = exportStoreListings(app, resolve(cwd, out));
+        if (r.errors.length) {
+          console.error(r.errors.join('\n'));
+          console.error(`\nnothing written: fix the ${r.errors.length} problem(s) above first`);
+          return 1;
+        }
+        for (const f of r.files) console.log(`wrote ${out}/${f}`);
+        return 0;
+      }
+      if (sub === 'brief') {
+        const b = storeBrief(app);
+        if (rest.includes('--json')) console.log(JSON.stringify(b, null, 2));
+        else {
+          console.log(`store listings to write or fix: ${b.languages.length}${b.sourceListing ? '' : ` (no ${b.source} listing to translate from)`}`);
+          for (const l of b.languages) console.log(`- ${l.tag} (App Store ${l.appStore ?? 'none'}, Google Play ${l.googlePlay ?? 'none'}): ${l.missing ? 'missing' : l.errors.join('; ')}`);
+        }
+        return 0;
+      }
+    } catch (e) {
+      console.error(`universal-i18n store: ${(e as Error).message}`);
+      return 2;
+    }
+    return usage('store: export --out <dir> | brief [--json]');
   }
   if (cmd === 'pseudo') {
     // Test catalogs for layout checks before real translations exist: accented, about 40% longer,
