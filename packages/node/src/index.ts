@@ -6,3 +6,4 @@ export * from './fs-pack-files';
 export * from './audit';
 export * from './init';
 export { main } from './cli';
+export * from './report';

@@ -14,10 +14,11 @@
   },
   "devDependencies": {
     "@types/node": "22.15.30",
-    "typescript": "6.0.3",
-    "vitest": "5.0.4",
+    "ajv": "8.21.0",
     "i18next": "26.4.2",
-    "tsup": "8.5.1"
+    "tsup": "8.5.1",
+    "typescript": "6.0.3",
+    "vitest": "5.0.4"
   },
   "type": "module",
   "version": "0.2.3",
@@ -25,6 +26,7 @@
   "private": true,
   "files": [
     "dist",
+    "schemas",
     "README.md",
     "docs",
     "skills",
@@ -50,7 +52,8 @@
     "./node": {
       "types": "./dist/types/node/src/index.d.ts",
       "import": "./dist/node.js"
-    }
+    },
+    "./schemas/*": "./schemas/*"
   },
   "bin": {
     "universal-i18n": "./dist/cli.js"

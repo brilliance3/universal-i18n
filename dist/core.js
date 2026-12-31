@@ -52,7 +52,7 @@ import {
   splitTemplate,
   validateNamespace,
   zoneOffsetMinutes
-} from "./chunk-XSPXN2O3.js";
+} from "./chunk-E7VWDR3X.js";
 export {
   DEFAULT_DATE_TIME_OPTIONS,
   FOLLOW_UI,

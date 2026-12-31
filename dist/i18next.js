@@ -2,7 +2,7 @@
 import {
   fallbackChain,
   interpolate
-} from "./chunk-XSPXN2O3.js";
+} from "./chunk-E7VWDR3X.js";
 
 // packages/i18next/src/index.ts
 import i18next from "i18next";
