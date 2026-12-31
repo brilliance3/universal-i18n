@@ -2,7 +2,7 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
-## Unreleased
+## 0.4.0 — 2026-12-31 (tag pending owner approval)
 
 Added:
 
@@ -22,6 +22,13 @@ Fixed: `pseudoLocalize` keeps i18next `{{value, format}}`, `$t(ns:key)` nesting 
 Fixed: plain `check` names a catalog that is not JSON (exit 2) instead of printing a stack trace.
 
 Unchanged: `check` without `--json`, `audit --json`, exit codes.
+
+Compatibility (read before bumping a pin):
+
+- `check --json` now says `schemaVersion: "1.1"`, and `CHECK_REPORT_SCHEMA_VERSION` is `'1.1'`. Every 1.0 field keeps its meaning; `runtime.screens` can be `pass`/`fail` only with `--render`. A consumer that pins `"1.0"` or rejects extra properties must accept `1.x` (the BADS Orchestrator validates with the schema of the pinned commit, so it reads 1.1 as long as the lock says so).
+- TypeScript: `LocaleCoverage` and `CheckReport` gained required fields; code that only reads them is unaffected, code that builds them must add the fields. `CheckReport.runtime.screens` widened to `'not-run' | 'pass' | 'fail'`.
+- `audit --json` may list `locale-format` findings; `blocking` still counts hard-coded text only.
+- New config keys (`storeListing`) and options (`--render`) change nothing unless used.
 
 ## 0.3.0
 
