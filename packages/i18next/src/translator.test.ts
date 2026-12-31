@@ -42,3 +42,29 @@ describe("translator with i18next's {{x}} ", () => {
     expect(i18n.createTranslator('ko').t('runs.left', { count: 4 })).toBe('4회 남음');
   });
 });
+
+describe('critical namespaces (sign-in, payment): a missing text never borrows another language', () => {
+  // Source #E/#F (gravity_tetris #55): sign-in failures need their own text in every language.
+  const i18n = createI18n({
+    resources: {
+      ko: { 'sign-in': { network: '인터넷 연결을 확인해 주세요.', refused: '이 계정으로는 로그인할 수 없어요.' }, game: { retry: '다시 하기' } },
+      en: { 'sign-in': { network: 'Check your internet connection.', refused: "You can't sign in with this account." }, game: { retry: 'Retry' } },
+      ja: { 'sign-in': { network: 'インターネット接続を確認してください。' }, game: {} },
+    },
+    keySource: 'ko',
+    fallbacks: ['ko', 'en'],
+    critical: ['sign-in'],
+  });
+
+  it('shows a visible ⟦key⟧ and reports it, instead of falling back to Korean or English', () => {
+    const onMissing = vi.fn();
+    const { t } = i18n.createTranslator('ja', { onMissing });
+    expect(t('refused')).toBe('⟦refused⟧');
+    expect(onMissing).toHaveBeenCalledWith({ locale: 'ja', key: 'refused', reason: 'key' });
+    expect(t('network')).toBe('インターネット接続を確認してください。');
+  });
+
+  it('non-critical text still falls back along the chain', () => {
+    expect(i18n.createTranslator('ja').t('retry')).toBe('다시 하기');
+  });
+});
