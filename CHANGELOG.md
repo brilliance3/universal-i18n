@@ -4,6 +4,30 @@ Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each ap
 
 ## Unreleased
 
+Added (BADS master spec I18-01, I18-02 and I18-06; BADS-Orchestrator INTEGRATION.md "universal-i18n: check에 JSON 출력과 --version이 없습니다"):
+
+- `universal-i18n --version` prints the installed version (read from the package's own package.json, so npm and pnpm installs agree; `check:consumer` checks both).
+- `check --json`: one report on stdout, schema `schemas/check-report.schema.json` (now in the package). Same errors and exit codes as `check`; a config error answers with `status: "error"` and exit 2. Adds registered / shipped / remote / planned / disabled languages, per-language coverage (`keys`, `translated`, `missing`, `criticalMissing`, `problems`), `targetCommit` and `worktreeDirty` (null outside git, never guessed), `runtime: {screens, devices}` always `not-run`, and a time-independent `contentDigest`.
+- `targetCommit` is set only when the registry is tracked in that checkout (an enclosing repo that ignores the app is not the app's commit). `worktreeDirty` covers the app folder, registry, catalogs, generated files and native strings, even outside the app folder. `GIT_DIR`-style variables from the caller are ignored.
+- A catalog that is not JSON gives `status: "error"` with exit 2 in `--json` mode (still one JSON document). Error paths are relative, so the digest does not depend on the checkout path.
+- The schema is importable: `universal-i18n/schemas/check-report.schema.json`.
+- Node API: `checkReport`, `checkErrorReport`, `localeCoverage`, `toolVersion`, `CHECK_REPORT_SCHEMA_VERSION`, types `CheckReport` and `LocaleCoverage`; `analyzeNamespace` also returns `missingKeys` (keys lacking any form, each plural group once).
+
+Fixed:
+
+- The coverage note of a planned language counted each missing plural form as a key, so a language with many plural forms (Arabic: 6) could show a wrong or negative percentage. It now counts keys.
+
+Unchanged: `check` without `--json` prints the same lines (the Orchestrator reads `i18n check passed`), and `audit --json`.
+
+Added (BADS master spec I18-03, localization delta):
+
+- Config `reviewLock` (opt-in) and the file it names, written by `universal-i18n review approve <lang> [--ns <ns>]... [--by <name>]`: digests of the source and of the approved translation per key ([`schemas/review-lock.schema.json`](schemas/review-lock.schema.json)). Approval is refused when any text in scope is broken, so a changed placeholder cannot be approved; approvals out of scope or unchanged are kept as they were.
+- `check` with `reviewLock`: for a `reviewed` language, `source changed since review`, `edited after review` and `never reviewed` are errors with `--release`, a note otherwise; review records of removed keys are noted.
+- `universal-i18n review brief <lang> [--json]`: the translation and review tasks with source text, current text, placeholders and critical flag ([`schemas/review-brief.schema.json`](schemas/review-brief.schema.json)).
+- Node API: `approveReview`, `checkReviewLock`, `readReviewLock`, `reviewState`, `ReviewSetupError` and their types. 
+
+Unchanged without `reviewLock`. `check --json` includes the review lock in `worktreeDirty`.
+
 Added (nothing changes for apps that do not set the new fields):
 
 - `generated.iosInfoPlistStrings` (Capacitor / native iOS): `generate` writes `<locale>.lproj/InfoPlist.strings` for every shipped language from the `ios` native strings, so the app name and permission prompts (ATT …) are shown in each language. Source: 2026-12-22, five Capacitor apps had only `Base.lproj` (ATT prompt in one language); #C (sign-in sheet showed 'App', gravity_tetris #53).

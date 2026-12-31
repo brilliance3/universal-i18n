@@ -4,6 +4,7 @@ import { analyzeNamespace, checkCritical, checkRegistry, type ValidateOptions } 
 import type { LoadedApp } from './config';
 import { readNativeStrings, renderAndroidLocaleConfig, renderInfoPlistStrings, renderKeys, renderResources, renderSupportedLocales, supportedLocales } from './generate';
 import { relative, dirname } from 'node:path';
+import { checkReviewLock } from './review';
 
 export type CheckResult = { errors: string[]; notes: string[] };
 
@@ -41,6 +42,7 @@ export function generatedFiles(app: LoadedApp): Array<{ path: string; content: s
  * - release, native iOS: every user-visible Info.plist key has text in every shipped language, the
  *   texts are generated as InfoPlist.strings, and the Xcode project includes them for every language
  * - release, Android: every shipped language has its user-visible values in values-<locale>/strings.xml
+ * - with `reviewLock`: a `reviewed` language's text still matches what a person approved
  */
 export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): CheckResult {
   const errors: string[] = [];
@@ -78,14 +80,15 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
         else {
           const a = analyzeNamespace(entry.tag, ns, src, {}, vopts);
           total += a.total;
-          missing += a.missing.length;
+          missing += a.missingKeys;
         }
         continue;
       }
       const a = analyzeNamespace(entry.tag, ns, src, tgt, vopts);
       errors.push(...a.errors);
-      total += a.total;
-      missing += a.missing.length;
+      // Coverage counts keys, a plural group once: per-form counts gave over 100% missing for Arabic.
+      total += analyzeNamespace(source, ns, src, src, vopts).total;
+      missing += a.total ? a.missingKeys : analyzeNamespace(source, ns, src, src, vopts).total;
       if (shipped) errors.push(...a.missing);
     }
     if (!shipped) notes.push(`${entry.tag} (${entry.status}): ${total ? Math.round(((total - missing) / total) * 100) : 0}% translated — not offered until it is complete and active`);
@@ -109,6 +112,9 @@ export function runCheck(app: LoadedApp, opts: { release?: boolean } = {}): Chec
     }
     if (opts.release) errors.push(...checkIosNative(app), ...checkAndroidNative(app));
   }
+  const review = checkReviewLock(app, opts.release ?? false);
+  errors.push(...review.errors);
+  notes.push(...review.notes);
   return { errors, notes };
 }
 

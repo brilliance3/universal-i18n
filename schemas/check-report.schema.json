@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/brilliance3/universal-i18n/schemas/check-report.schema.json",
+  "title": "universal-i18n check --json report",
+  "description": "Written by `universal-i18n check --json`. Exit codes are those of `check`: 0 pass, 1 fail, 2 config or usage error (status \"error\").",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "producer", "targetCommit", "worktreeDirty", "mode", "release", "status", "errors", "notes", "locales", "coverage", "critical", "runtime", "limitations", "generatedAt", "contentDigest"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "kind": { "const": "universal-i18n.check" },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["toolId", "version"],
+      "properties": { "toolId": { "const": "universal-i18n" }, "version": { "type": "string", "minLength": 1 } }
+    },
+    "targetCommit": { "description": "git HEAD of the app checked; null outside a git checkout or when git is unavailable.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40,64}$" },
+    "worktreeDirty": { "description": "true when the app folder has uncommitted changes, so the report does not describe targetCommit exactly; null when unknown.", "type": ["boolean", "null"] },
+    "mode": { "description": "actual: the app's own files were read.", "const": "actual" },
+    "release": { "type": "boolean" },
+    "status": { "enum": ["pass", "fail", "error"] },
+    "errors": { "description": "The same lines `check` prints without --json. Any error means status fail (or error for a config problem).", "type": "array", "items": { "type": "string" } },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "locales": {
+      "description": "Registry counts. registered is every language in the registry, not the languages the app offers; shipped is bundled and active.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["registered", "shipped", "remoteActive", "planned", "disabled"],
+      "properties": {
+        "registered": { "type": "integer", "minimum": 0 },
+        "shipped": { "$ref": "#/$defs/tags" },
+        "remoteActive": { "$ref": "#/$defs/tags" },
+        "planned": { "$ref": "#/$defs/tags" },
+        "disabled": { "$ref": "#/$defs/tags" }
+      }
+    },
+    "coverage": {
+      "description": "One entry per registry language. keys counts the key source's keys (plural forms count once).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "tier", "status", "reviewStatus", "shipped", "keys", "translated", "missing", "criticalMissing", "problems"],
+        "properties": {
+          "tag": { "type": "string" },
+          "tier": { "type": "string" },
+          "status": { "type": "string" },
+          "reviewStatus": { "type": "string" },
+          "shipped": { "type": "boolean" },
+          "keys": { "type": "integer", "minimum": 0 },
+          "translated": { "type": "integer", "minimum": 0 },
+          "missing": { "type": "integer", "minimum": 0 },
+          "criticalMissing": { "description": "Missing keys in critical namespaces (never fall back at runtime).", "type": "integer", "minimum": 0 },
+          "problems": { "description": "Broken texts: placeholders, plural forms, empty values, foreign script.", "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "critical": { "description": "Critical namespaces from the config.", "type": "array", "items": { "type": "string" } },
+    "runtime": {
+      "description": "check reads files only. Screens and devices are never reported as passed here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["screens", "devices"],
+      "properties": { "screens": { "const": "not-run" }, "devices": { "const": "not-run" } }
+    },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "contentDigest": { "description": "sha256 of this report without generatedAt and contentDigest: the same files give the same digest.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+  },
+  "$defs": { "tags": { "type": "array", "items": { "type": "string" } } }
+}

@@ -24,6 +24,7 @@ export declare function generatedFiles(app: LoadedApp): Array<{
  * - release, native iOS: every user-visible Info.plist key has text in every shipped language, the
  *   texts are generated as InfoPlist.strings, and the Xcode project includes them for every language
  * - release, Android: every shipped language has its user-visible values in values-<locale>/strings.xml
+ * - with `reviewLock`: a `reviewed` language's text still matches what a person approved
  */
 export declare function runCheck(app: LoadedApp, opts?: {
     release?: boolean;

@@ -30,16 +30,26 @@ npm install --save-exact "github:brilliance3/universal-i18n#v0.2.3" i18next@26.4
 | `universal-i18n/i18next` | Per-app translator: missing non-critical text falls back along the chain and is reported; critical namespaces (payment, legal, sign-in) never fall back; unknown keys render a visible `⟦key⟧` |
 | `universal-i18n/react` | `I18nProvider` / `useI18n`, headless language-picker model, browser storage and device languages, `<html lang dir>` |
 | `universal-i18n/expo` | Device languages via `expo-localization` (re-read on foreground), choice and pack files via `expo-file-system`, Expo `locales` map and iOS language list |
-| `universal-i18n/node` + `universal-i18n` CLI | `check [--release]`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`, iOS `<locale>.lproj/InfoPlist.strings` for Capacitor), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
+| `universal-i18n/node` + `universal-i18n` CLI | `check [--release] [--json]`, `--version`, `review brief\|approve`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`, iOS `<locale>.lproj/InfoPlist.strings` for Capacitor), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
 
 Apps already pinned to the old address (`github:brilliance3/brilliance3-universal-i18n-core#v0.1.0`) keep working: GitHub redirects the old repository name and the tag is the same commit. Switch to the new address when you next bump the pin.
 
 ## CLI: audit and init
 
+- `npx universal-i18n check [--release] --json` — the same check and exit code (0 pass, 1 fail, 2 config error), as one JSON report on stdout ([`schemas/check-report.schema.json`](schemas/check-report.schema.json)): the error lines, registered / shipped / planned languages kept apart, per-language key coverage (missing keys, missing critical keys, broken texts), the app's git commit and whether its folder has uncommitted changes, and a `contentDigest` that changes only when the result does. Screens and devices are always `not-run`: check reads files only. Without `--json` the output is unchanged.
+- `npx universal-i18n --version` — the installed version.
 - `npx universal-i18n init [--source ko] [--all] [--interpolation single|double]` — for an app with no i18n yet: writes `universal-i18n.config.json`, `locales/registry.json` (source language + English active, English as `machine` until reviewed; `--all` registers the other 37 languages as `planned`), empty catalogs and the generated files, so `check` passes at once. It never overwrites a file.
 - `npx universal-i18n audit [--strict] [--json]` — report only, changes nothing: hard-coded text (JSX text, `placeholder`/`title`/`alt`/`label` and text `aria-*` such as `aria-label` (settings like `aria-live="polite"` are not text), string literals in the source script such as Hangul) with a suggested key, dynamic keys `t(var)` to check by hand, source keys no code mentions, and physical CSS directions (`margin-left`, `textAlign: 'right'`, Tailwind `ml-2`) when a right-to-left language is registered. `--strict` fails on hard-coded text. Silence a line with `i18n-ignore` (or `i18n-ignore-next-line` above it). Config: `"audit": { "dirs", "extensions", "ignore", "functions" }`; test files, generated files and the catalog folder are skipped. Without a config file it still runs, scanning `src` (or each `--dir`) as a `--source ko` app and writing nothing; unused keys and RTL CSS then need the config from `init`.
 
 The patterns follow public Claude i18n skills (hard-coded string search, dynamic-key review, logical CSS for RTL), fitted to this package's registry and checks.
+
+## Review record (changed source text)
+
+Opt in with `"reviewLock": "locales/review.lock.json"` in the config, and commit that file.
+
+- `npx universal-i18n review approve <lang> [--ns <ns>]... [--by <name>]` — a person approves the current translation. It records sha256 digests of each key's source and translation (a plural group is one key). It refuses the whole approval if any text in scope is broken (placeholders, plural forms, empty, foreign script). Keys out of scope, and keys approved earlier whose text is unchanged, keep their record. Incomplete keys are not approved. It never changes the registry: set `reviewStatus: "reviewed"` there yourself.
+- `npx universal-i18n review brief <lang> [--json]` — what the language needs: `missing`, `source-changed`, `edited` (the approved translation changed), `never-reviewed` (plus `sourceChanged`, so a missing plural form of a stale key shows both), each with the source forms, the current text, the placeholders to keep and whether the namespace is critical. JSON: [`schemas/review-brief.schema.json`](schemas/review-brief.schema.json). Hand it to a translator or a translation tool; nothing here calls one.
+- `check`: for a language the registry calls `reviewed`, a key whose source changed or whose translation was edited after approval, or that was never approved, is an error with `--release` and one summary note without it. Records for keys removed from the source are noted; the next `approve` drops them. Without `reviewLock` nothing changes.
 
 ## Claude skill
 
@@ -67,7 +77,7 @@ Rules
 pnpm install
 pnpm typecheck && pnpm test
 pnpm dist && pnpm check:dist     # dist/ is committed (git-tag installs need no build step)
-pnpm check:consumer              # install the packed package with npm and typecheck a strict app
+pnpm check:consumer              # install the packed package with npm and pnpm: strict typecheck, --version, check --json
 ```
 
 Docs: [Migration guide](docs/MIGRATION.md) · [Releasing](docs/RELEASING.md)
