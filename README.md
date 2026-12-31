@@ -9,6 +9,8 @@ Shared i18n platform for React (Vite) and Expo apps: BCP 47 locale handling, an 
 이 저장소는 BADS의 한 부분입니다. 저장소 이름은 아래로 통일했고(2026-12), 옛 주소는 GitHub가 새 주소로 넘겨 줍니다.
 CLI·플러그인·npm 패키지 이름, import 경로, JSON Schema는 바꾸지 않았습니다.
 
+BADS Orchestrator는 `universal-i18n check --json --config universal-i18n.config.json`의 보고서를 잠근 커밋의 [`schemas/check-report.schema.json`](schemas/check-report.schema.json)으로 검증해 읽고, `audit --json`의 `blocking`을 읽습니다. 버전별 잠금 값, 어댑터에 필요한 변경, 검증 결과는 [docs/BADS_HANDOFF.md](docs/BADS_HANDOFF.md)에 있습니다.
+
 | 저장소 | 옛 이름 | 제공하는 것 |
 | --- | --- | --- |
 | [brilliance3/design-system](https://github.com/brilliance3/design-system) | `brilliance3/designskill` | 플러그인 `brilliance-design`, CLI `bds` |

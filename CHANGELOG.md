@@ -23,6 +23,8 @@ Fixed: plain `check` names a catalog that is not JSON (exit 2) instead of printi
 
 Unchanged: `check` without `--json`, `audit --json`, exit codes.
 
+Docs: [`docs/BADS_HANDOFF.md`](docs/BADS_HANDOFF.md) — lock values, the BADS Orchestrator adapter change and its verification for this version.
+
 Compatibility (read before bumping a pin):
 
 - `check --json` now says `schemaVersion: "1.1"`, and `CHECK_REPORT_SCHEMA_VERSION` is `'1.1'`. Every 1.0 field keeps its meaning; `runtime.screens` can be `pass`/`fail` only with `--render`. A consumer that pins `"1.0"` or rejects extra properties must accept `1.x` (the BADS Orchestrator validates with the schema of the pinned commit, so it reads 1.1 as long as the lock says so).
