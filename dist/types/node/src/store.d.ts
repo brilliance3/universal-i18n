@@ -24,9 +24,10 @@ export declare const STORE_FIELDS: Record<StorePlatform, Array<{
     file: string;
 }>>;
 /**
- * Store locale codes of the 39 languages. null: no code is listed here (App Store Connect has no Persian,
- * Filipino, Swahili or Afrikaans product page; for the others set `storeListing.appStoreLocales` if it now
- * offers one). Override any entry in the config.
+ * Store locale codes of the 39 languages (App Store Connect locale shortcodes, including the Bangla, Tamil,
+ * Telugu and Urdu pages added in 2026; Google Play listing languages as fastlane supply names them).
+ * null: App Store Connect has no Persian, Filipino, Swahili or Afrikaans product page. Override any entry in
+ * the config; an override of null leaves that language off that store on purpose.
  */
 export declare const STORE_LOCALES: Record<string, {
     appStore: string | null;

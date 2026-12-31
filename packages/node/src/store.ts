@@ -32,9 +32,10 @@ export const STORE_FIELDS: Record<StorePlatform, Array<{ field: string; max: num
 };
 
 /**
- * Store locale codes of the 39 languages. null: no code is listed here (App Store Connect has no Persian,
- * Filipino, Swahili or Afrikaans product page; for the others set `storeListing.appStoreLocales` if it now
- * offers one). Override any entry in the config.
+ * Store locale codes of the 39 languages (App Store Connect locale shortcodes, including the Bangla, Tamil,
+ * Telugu and Urdu pages added in 2026; Google Play listing languages as fastlane supply names them).
+ * null: App Store Connect has no Persian, Filipino, Swahili or Afrikaans product page. Override any entry in
+ * the config; an override of null leaves that language off that store on purpose.
  */
 export const STORE_LOCALES: Record<string, { appStore: string | null; googlePlay: string | null }> = {
   ko: { appStore: 'ko', googlePlay: 'ko-KR' },
@@ -64,10 +65,10 @@ export const STORE_LOCALES: Record<string, { appStore: string | null; googlePlay
   el: { appStore: 'el', googlePlay: 'el-GR' },
   he: { appStore: 'he', googlePlay: 'iw-IL' },
   fa: { appStore: null, googlePlay: 'fa' },
-  ur: { appStore: null, googlePlay: 'ur' },
-  bn: { appStore: null, googlePlay: 'bn-BD' },
-  ta: { appStore: null, googlePlay: 'ta-IN' },
-  te: { appStore: null, googlePlay: 'te-IN' },
+  ur: { appStore: 'ur-PK', googlePlay: 'ur' },
+  bn: { appStore: 'bn-BD', googlePlay: 'bn-BD' },
+  ta: { appStore: 'ta-IN', googlePlay: 'ta-IN' },
+  te: { appStore: 'te-IN', googlePlay: 'te-IN' },
   ms: { appStore: 'ms', googlePlay: 'ms' },
   fil: { appStore: null, googlePlay: 'fil' },
   sw: { appStore: null, googlePlay: 'sw' },
@@ -87,9 +88,16 @@ function config(app: LoadedApp) {
 }
 
 export function storeLocale(app: LoadedApp, tag: string, platform: StorePlatform): string | null {
-  const o = config(app).overrides[platform][tag];
-  return o ?? STORE_LOCALES[tag]?.[platform] ?? null;
+  const o = config(app).overrides[platform];
+  if (Object.prototype.hasOwnProperty.call(o, tag)) return o[tag] || null;
+  return STORE_LOCALES[tag]?.[platform] ?? null;
 }
+
+/** A language left off a store on purpose (`appStoreLocales: { "fa": null }`): no listing for that store is needed. */
+const optedOut = (app: LoadedApp, tag: string, platform: StorePlatform) => {
+  const o = config(app).overrides[platform];
+  return Object.prototype.hasOwnProperty.call(o, tag) && !o[tag];
+};
 
 export function readListing(app: LoadedApp, tag: string): StoreListing | null {
   const p = app.path(join(config(app).dir, `${tag}.json`));
@@ -109,6 +117,18 @@ export function checkStoreListings(app: LoadedApp, release: boolean): { errors: 
   const errors: string[] = [];
   const notes: string[] = [];
   const shipped = app.registry.bundledLocales;
+  const unknownPlatform = platforms.filter((p) => !(p in STORE_FIELDS));
+  if (unknownPlatform.length) return { errors: [`storeListing.platforms: ${unknownPlatform.join(', ')} is not appStore or googlePlay`], notes };
+  // Two languages on one store code would overwrite each other in the export.
+  for (const platform of platforms) {
+    const seen = new Map<string, string>();
+    for (const tag of shipped) {
+      const code = optedOut(app, tag, platform) ? null : storeLocale(app, tag, platform);
+      if (!code) continue;
+      if (seen.has(code)) errors.push(`storeListing: ${seen.get(code)} and ${tag} both use the ${platform === 'appStore' ? 'App Store' : 'Google Play'} locale ${code}`);
+      else seen.set(code, tag);
+    }
+  }
   const abs = app.path(dir);
   const files = existsSync(abs) ? readdirSync(abs).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : [];
   for (const tag of files) if (!app.registry.entry(tag)) errors.push(`${dir}/${tag}.json: ${tag} is not in the registry`);
@@ -125,8 +145,9 @@ export function checkStoreListings(app: LoadedApp, release: boolean): { errors: 
       continue;
     }
     for (const platform of platforms) {
+      if (optedOut(app, tag, platform)) continue;
       if (!storeLocale(app, tag, platform)) {
-        errors.push(`${dir}/${tag}.json: no ${platform === 'appStore' ? 'App Store' : 'Google Play'} locale known for ${tag} (set storeListing.${platform === 'appStore' ? 'appStoreLocales' : 'playLocales'}.${tag} if the store offers one)`);
+        errors.push(`${dir}/${tag}.json: no ${platform === 'appStore' ? 'App Store' : 'Google Play'} locale known for ${tag} (set storeListing.${platform === 'appStore' ? 'appStoreLocales' : 'playLocales'}.${tag} to its code, or to null to leave ${tag} off that store)`);
         continue;
       }
       const section = (l[platform] ?? {}) as Record<string, unknown>;
@@ -153,6 +174,7 @@ export function exportStoreListings(app: LoadedApp, out: string): { files: strin
   for (const tag of app.registry.bundledLocales) {
     const l = readListing(app, tag)!;
     for (const platform of platforms) {
+      if (optedOut(app, tag, platform)) continue;
       const code = storeLocale(app, tag, platform)!;
       const section = (l[platform] ?? {}) as Record<string, string | undefined>;
       for (const f of STORE_FIELDS[platform]) {

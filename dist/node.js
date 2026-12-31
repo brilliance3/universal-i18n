@@ -50,7 +50,7 @@ import {
   toolVersion,
   translationQuality,
   validateOptions
-} from "./chunk-VKGKM2MN.js";
+} from "./chunk-662PETBK.js";
 import "./chunk-CHFE3JHB.js";
 
 // packages/node/src/fs-pack-files.ts

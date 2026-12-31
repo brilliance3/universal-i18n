@@ -245,10 +245,10 @@ var STORE_LOCALES = {
   el: { appStore: "el", googlePlay: "el-GR" },
   he: { appStore: "he", googlePlay: "iw-IL" },
   fa: { appStore: null, googlePlay: "fa" },
-  ur: { appStore: null, googlePlay: "ur" },
-  bn: { appStore: null, googlePlay: "bn-BD" },
-  ta: { appStore: null, googlePlay: "ta-IN" },
-  te: { appStore: null, googlePlay: "te-IN" },
+  ur: { appStore: "ur-PK", googlePlay: "ur" },
+  bn: { appStore: "bn-BD", googlePlay: "bn-BD" },
+  ta: { appStore: "ta-IN", googlePlay: "ta-IN" },
+  te: { appStore: "te-IN", googlePlay: "te-IN" },
   ms: { appStore: "ms", googlePlay: "ms" },
   fil: { appStore: null, googlePlay: "fil" },
   sw: { appStore: null, googlePlay: "sw" },
@@ -264,9 +264,14 @@ function config(app) {
   return { dir: c.dir, platforms: c.platforms ?? ["appStore", "googlePlay"], overrides: { appStore: c.appStoreLocales ?? {}, googlePlay: c.playLocales ?? {} } };
 }
 function storeLocale(app, tag, platform) {
-  const o = config(app).overrides[platform][tag];
-  return o ?? STORE_LOCALES[tag]?.[platform] ?? null;
+  const o = config(app).overrides[platform];
+  if (Object.prototype.hasOwnProperty.call(o, tag)) return o[tag] || null;
+  return STORE_LOCALES[tag]?.[platform] ?? null;
 }
+var optedOut = (app, tag, platform) => {
+  const o = config(app).overrides[platform];
+  return Object.prototype.hasOwnProperty.call(o, tag) && !o[tag];
+};
 function readListing(app, tag) {
   const p = app.path(join3(config(app).dir, `${tag}.json`));
   if (!existsSync3(p)) return null;
@@ -283,6 +288,17 @@ function checkStoreListings(app, release) {
   const errors = [];
   const notes = [];
   const shipped = app.registry.bundledLocales;
+  const unknownPlatform = platforms.filter((p) => !(p in STORE_FIELDS));
+  if (unknownPlatform.length) return { errors: [`storeListing.platforms: ${unknownPlatform.join(", ")} is not appStore or googlePlay`], notes };
+  for (const platform of platforms) {
+    const seen = /* @__PURE__ */ new Map();
+    for (const tag of shipped) {
+      const code = optedOut(app, tag, platform) ? null : storeLocale(app, tag, platform);
+      if (!code) continue;
+      if (seen.has(code)) errors.push(`storeListing: ${seen.get(code)} and ${tag} both use the ${platform === "appStore" ? "App Store" : "Google Play"} locale ${code}`);
+      else seen.set(code, tag);
+    }
+  }
   const abs = app.path(dir);
   const files = existsSync3(abs) ? readdirSync2(abs).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)) : [];
   for (const tag of files) if (!app.registry.entry(tag)) errors.push(`${dir}/${tag}.json: ${tag} is not in the registry`);
@@ -299,8 +315,9 @@ function checkStoreListings(app, release) {
       continue;
     }
     for (const platform of platforms) {
+      if (optedOut(app, tag, platform)) continue;
       if (!storeLocale(app, tag, platform)) {
-        errors.push(`${dir}/${tag}.json: no ${platform === "appStore" ? "App Store" : "Google Play"} locale known for ${tag} (set storeListing.${platform === "appStore" ? "appStoreLocales" : "playLocales"}.${tag} if the store offers one)`);
+        errors.push(`${dir}/${tag}.json: no ${platform === "appStore" ? "App Store" : "Google Play"} locale known for ${tag} (set storeListing.${platform === "appStore" ? "appStoreLocales" : "playLocales"}.${tag} to its code, or to null to leave ${tag} off that store)`);
         continue;
       }
       const section = l[platform] ?? {};
@@ -325,6 +342,7 @@ function exportStoreListings(app, out) {
   for (const tag of app.registry.bundledLocales) {
     const l = readListing(app, tag);
     for (const platform of platforms) {
+      if (optedOut(app, tag, platform)) continue;
       const code = storeLocale(app, tag, platform);
       const section = l[platform] ?? {};
       for (const f of STORE_FIELDS[platform]) {

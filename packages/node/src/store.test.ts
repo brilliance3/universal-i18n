@@ -34,7 +34,8 @@ afterEach(() => vi.restoreAllMocks());
 describe('store listings', () => {
   it('every one of the 39 languages has a Google Play code; App Store gaps are explicit nulls', () => {
     expect(Object.keys(STORE_LOCALES).sort()).toEqual(LANGUAGES.map((l) => l.tag).sort());
-    expect(Object.entries(STORE_LOCALES).filter(([, v]) => !v.appStore).map(([k]) => k)).toEqual(['fa', 'ur', 'bn', 'ta', 'te', 'fil', 'sw', 'af']);
+    expect(Object.entries(STORE_LOCALES).filter(([, v]) => !v.appStore).map(([k]) => k)).toEqual(['fa', 'fil', 'sw', 'af']);
+    expect([STORE_LOCALES.bn!.appStore, STORE_LOCALES.ta!.appStore, STORE_LOCALES.te!.appStore, STORE_LOCALES.ur!.appStore]).toEqual(['bn-BD', 'ta-IN', 'te-IN', 'ur-PK']);
     expect(Object.values(STORE_LOCALES).every((v) => v.googlePlay)).toBe(true);
   });
 
@@ -67,7 +68,7 @@ describe('store listings', () => {
     w('store/listing/fa.json', ko);
     w('store/listing/xx.json', ko);
     const r = run(['check'], root);
-    expect(r.stderr).toContain('store/listing/fa.json: no App Store locale known for fa (set storeListing.appStoreLocales.fa if the store offers one)');
+    expect(r.stderr).toContain('store/listing/fa.json: no App Store locale known for fa (set storeListing.appStoreLocales.fa to its code, or to null to leave fa off that store)');
     expect(r.stderr).toContain('store/listing/xx.json: xx is not in the registry');
     w('store/listing/en.json', '{ nope');
     expect(run(['check'], root).stderr).toContain('store/listing/en.json: not JSON');
@@ -76,6 +77,24 @@ describe('store listings', () => {
     w('store/listing/xx.json', '');
     rmSync(join(root, 'store/listing/xx.json'));
     expect(run(['check', '--release'], root).code).toBe(0);
+  });
+
+  it('null leaves one language off one store; two languages on one code and an unknown platform are errors', () => {
+    const { root, w, ko } = app();
+    w('store/listing/en.json', ko);
+    w('store/listing/fa.json', { googlePlay: ko.googlePlay });
+    w('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', storeListing: { dir: 'store/listing', appStoreLocales: { fa: null } } });
+    expect(run(['check', '--release'], root).code).toBe(0);
+    const out = run(['store', 'export', '--out', 'm'], root);
+    expect(out.code).toBe(0);
+    expect(existsSync(join(root, 'm/android/fa/title.txt'))).toBe(true);
+    expect(out.stdout).not.toMatch(/wrote m\/fa\//);
+    w('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', storeListing: { dir: 'store/listing', appStoreLocales: { fa: null, en: 'ko' } } });
+    const dup = run(['store', 'export', '--out', 'm2'], root);
+    expect(dup.code).toBe(1);
+    expect(dup.stderr).toContain('storeListing: ko and en both use the App Store locale ko');
+    w('universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', storeListing: { dir: 'store/listing', platforms: ['steam'] } });
+    expect(run(['check'], root).stderr).toContain('storeListing.platforms: steam is not appStore or googlePlay');
   });
 
   it('export writes the fastlane layout for shipped languages, and nothing when a listing is wrong', () => {
