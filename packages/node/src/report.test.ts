@@ -241,4 +241,17 @@ describe('check --json: review findings', () => {
     writeJson(repo, 'review/lock.json', lock);
     expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(true);
   });
+
+  it('an edited Info.plist outside the app folder makes the report dirty', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ui18n-plist-'));
+    cpSync(app(), join(repo, 'app'), { recursive: true });
+    writeJson(repo, 'app/universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], nativeStrings: { dir: 'native', iosInfoPlist: '../ios/App/Info.plist' } });
+    for (const t of ['ko', 'en', 'ar']) writeJson(repo, `app/native/${t}.json`, { ios: {}, android: {} });
+    mkdirSync(join(repo, 'ios/App'), { recursive: true });
+    writeFileSync(join(repo, 'ios/App/Info.plist'), '<plist></plist>');
+    commitAll(repo);
+    expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(false);
+    writeFileSync(join(repo, 'ios/App/Info.plist'), '<plist><dict/></plist>');
+    expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(true);
+  });
 });

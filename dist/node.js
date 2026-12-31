@@ -16,8 +16,10 @@ import {
   loadApp,
   localeCoverage,
   main,
+  readNativeStrings,
   readReviewLock,
   renderAndroidLocaleConfig,
+  renderInfoPlistStrings,
   renderKeys,
   renderResources,
   renderSupportedLocales,
@@ -27,7 +29,7 @@ import {
   supportedLocales,
   toolVersion,
   validateOptions
-} from "./chunk-ZOWMCO4B.js";
+} from "./chunk-UVNNVYAA.js";
 import "./chunk-E7VWDR3X.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -68,8 +70,10 @@ export {
   loadApp,
   localeCoverage,
   main,
+  readNativeStrings,
   readReviewLock,
   renderAndroidLocaleConfig,
+  renderInfoPlistStrings,
   renderKeys,
   renderResources,
   renderSupportedLocales,

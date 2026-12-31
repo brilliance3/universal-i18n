@@ -125,7 +125,8 @@ function gitState(app: LoadedApp): { commit: string | null; dirty: boolean | nul
     try {
       const g = app.config.generated ?? {};
       const paths = [app.root, app.path(app.config.registry), app.catalogDir, ...Object.values(g).filter((v): v is string => typeof v === 'string').map(app.path)];
-      if (app.config.nativeStrings) paths.push(app.path(app.config.nativeStrings.dir));
+      const n = app.config.nativeStrings;
+      if (n) for (const p of [n.dir, n.iosInfoPlist, n.iosProject]) if (p) paths.push(app.path(p));
       if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
       dirty = git(cwd, ['status', '--porcelain', '--', ...new Set(paths)]) !== '';
     } catch {

@@ -28,6 +28,12 @@ Added (BADS master spec I18-03, localization delta):
 
 Unchanged without `reviewLock`. `check --json` includes the review lock in `worktreeDirty`.
 
+Added (nothing changes for apps that do not set the new fields):
+
+- `generated.iosInfoPlistStrings` (Capacitor / native iOS): `generate` writes `<locale>.lproj/InfoPlist.strings` for every shipped language from the `ios` native strings, so the app name and permission prompts (ATT …) are shown in each language. Source: 2026-12-22, five Capacitor apps had only `Base.lproj` (ATT prompt in one language); #C (sign-in sheet showed 'App', gravity_tetris #53).
+- `nativeStrings.iosInfoPlist` / `nativeStrings.iosProject`: `check --release` requires text in every shipped language for each user-visible Info.plist key (`NS…UsageDescription`, `CFBundleDisplayName`, `CFBundleName`), the generated strings, and `InfoPlist.strings` plus every shipped language in the Xcode project's `knownRegions`.
+- `docs/NATIVE.md`; tests for the existing `nativeStrings` check.
+
 ## 0.2.3
 
 Fixed:
