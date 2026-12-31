@@ -1,0 +1,222 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { analyzeNamespace } from '@universal-i18n/core';
+import type { LoadedApp } from './config';
+import { runCheck, validateOptions } from './check';
+
+export const CHECK_REPORT_SCHEMA_VERSION = '1.0';
+
+export type LocaleCoverage = {
+  tag: string;
+  tier: string;
+  status: string;
+  reviewStatus: string;
+  /** bundled and active: offered by the app. */
+  shipped: boolean;
+  keys: number;
+  translated: number;
+  missing: number;
+  /** Missing keys in critical namespaces, which never fall back at runtime. */
+  criticalMissing: number;
+  /** Broken texts: placeholders, plural forms, empty values, foreign script. */
+  problems: number;
+};
+
+/** `universal-i18n check --json`. Described by `schemas/check-report.schema.json`. */
+export type CheckReport = {
+  schemaVersion: typeof CHECK_REPORT_SCHEMA_VERSION;
+  kind: 'universal-i18n.check';
+  /** version is "unknown" only when the installed files have no package.json (also in limitations). */
+  producer: { toolId: 'universal-i18n'; version: string };
+  targetCommit: string | null;
+  worktreeDirty: boolean | null;
+  mode: 'actual';
+  release: boolean;
+  status: 'pass' | 'fail' | 'error';
+  errors: string[];
+  notes: string[];
+  locales: { registered: number; shipped: string[]; remoteActive: string[]; planned: string[]; disabled: string[] } | null;
+  coverage: LocaleCoverage[];
+  critical: string[];
+  runtime: { screens: 'not-run'; devices: 'not-run' };
+  limitations: string[];
+  generatedAt: string;
+  contentDigest: string;
+};
+
+let cachedVersion: string | undefined;
+/** The version of this installed package: the nearest package.json named universal-i18n above this module. */
+export function toolVersion(): string {
+  if (cachedVersion) return cachedVersion;
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    const p = join(dir, 'package.json');
+    if (existsSync(p)) {
+      const pkg = JSON.parse(readFileSync(p, 'utf8')) as { name?: string; version?: string };
+      if (pkg.name === 'universal-i18n' && pkg.version) return (cachedVersion = pkg.version);
+    }
+    const up = dirname(dir);
+    if (up === dir) throw new Error('universal-i18n: package.json not found next to the installed files');
+    dir = up;
+  }
+}
+
+/** Per-language counts against the key source. The source language counts as fully translated. */
+export function localeCoverage(app: LoadedApp): LocaleCoverage[] {
+  const vopts = validateOptions(app);
+  const source = app.rawRegistry.keySource;
+  const critical = new Set(app.config.critical ?? []);
+  return app.registry.locales.map((entry) => {
+    const files = app.listNs(entry.tag) ?? [];
+    let keys = 0;
+    let missing = 0;
+    let criticalMissing = 0;
+    let problems = 0;
+    for (const ns of app.namespaces) {
+      const src = app.readNs(source, ns) ?? {};
+      // Keys always come from the source, so every language has the same denominator.
+      const nsKeys = analyzeNamespace(source, ns, src, src, vopts).total;
+      keys += nsKeys;
+      if (entry.tag === source) continue;
+      const tgt: unknown = files.includes(ns) ? app.readNs(entry.tag, ns) : undefined;
+      const usable = !!tgt && typeof tgt === 'object' && !Array.isArray(tgt);
+      const a = analyzeNamespace(entry.tag, ns, src, usable ? tgt : {}, vopts);
+      missing += a.missingKeys;
+      if (critical.has(ns)) criticalMissing += a.missingKeys;
+      if (usable) problems += a.errors.length;
+      else if (tgt !== undefined) problems += 1;
+    }
+    return {
+      tag: entry.tag,
+      tier: entry.tier,
+      status: entry.status,
+      reviewStatus: entry.reviewStatus,
+      shipped: entry.tier === 'bundled' && entry.status === 'active',
+      keys,
+      translated: keys - missing,
+      missing,
+      criticalMissing,
+      problems,
+    };
+  });
+}
+
+/** git without GIT_DIR and friends from the caller's environment (a hook of another repo must not decide). */
+function git(cwd: string, args: string[]): string {
+  const env = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) delete env[k];
+  return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }).trim();
+}
+
+/**
+ * The commit holding the app's files and whether they differ from it. null when unknown: no git, no
+ * checkout, or the registry is not tracked there (an enclosing repo that ignores the app is not its commit).
+ */
+function gitState(app: LoadedApp): { commit: string | null; dirty: boolean | null } {
+  const cwd = app.root;
+  try {
+    const commit = git(cwd, ['rev-parse', 'HEAD']);
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return { commit: null, dirty: null };
+    git(cwd, ['ls-files', '--error-unmatch', '--', app.path(app.config.registry)]);
+    let dirty: boolean | null = null;
+    try {
+      const g = app.config.generated ?? {};
+      const paths = [app.root, app.path(app.config.registry), app.catalogDir, ...Object.values(g).filter((v): v is string => typeof v === 'string').map(app.path)];
+      const n = app.config.nativeStrings;
+      if (n) for (const p of [n.dir, n.iosInfoPlist, n.iosProject]) if (p) paths.push(app.path(p));
+      if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
+      dirty = git(cwd, ['status', '--porcelain', '--', ...new Set(paths)]) !== '';
+    } catch {
+      dirty = null;
+    }
+    return { commit, dirty };
+  } catch {
+    return { commit: null, dirty: null };
+  }
+}
+
+/** toolVersion, or null when the installed files have no package.json (reported, never invented). */
+function versionOrNull(): string | null {
+  try {
+    return toolVersion();
+  } catch {
+    return null;
+  }
+}
+
+function finish(body: Omit<CheckReport, 'generatedAt' | 'contentDigest'>, now: Date): CheckReport {
+  const digest = createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  return { ...body, generatedAt: now.toISOString(), contentDigest: `sha256:${digest}` };
+}
+
+const RUNTIME = { screens: 'not-run', devices: 'not-run' } as const;
+const RUNTIME_NOTE = 'check reads catalog files only: screens, layout and devices were not run';
+
+/** The machine-readable result of `check`: the same errors and exit decision, plus coverage and provenance. */
+export function checkReport(app: LoadedApp, opts: { release?: boolean; now?: Date } = {}): CheckReport {
+  const release = opts.release ?? false;
+  const { errors, notes } = runCheck(app, { release });
+  const reg = app.registry.locales;
+  const tags = (f: (l: (typeof reg)[number]) => boolean) => reg.filter(f).map((l) => l.tag);
+  const git = gitState(app);
+  const version = versionOrNull();
+  const limitations = [RUNTIME_NOTE];
+  if (version === null) limitations.push('the installed package has no package.json: version unknown');
+  if (git.commit === null) limitations.push('not a git checkout holding the registry (or git unavailable): no commit recorded');
+  else if (git.dirty) limitations.push('uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly');
+  else if (git.dirty === null) limitations.push('could not tell whether the checkout has uncommitted changes');
+  return finish(
+    {
+      schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
+      kind: 'universal-i18n.check',
+      producer: { toolId: 'universal-i18n', version: version ?? 'unknown' },
+      targetCommit: git.commit,
+      worktreeDirty: git.dirty,
+      mode: 'actual',
+      release,
+      status: errors.length ? 'fail' : 'pass',
+      errors,
+      notes,
+      locales: {
+        registered: reg.length,
+        shipped: app.registry.bundledLocales,
+        remoteActive: app.registry.remoteLocales,
+        planned: tags((l) => l.status === 'planned'),
+        disabled: tags((l) => l.status === 'disabled'),
+      },
+      coverage: localeCoverage(app),
+      critical: app.config.critical ?? [],
+      runtime: RUNTIME,
+      limitations,
+    },
+    opts.now ?? new Date(),
+  );
+}
+
+/** The report for a config that could not be read (exit 2). */
+export function checkErrorReport(message: string, opts: { release?: boolean; now?: Date } = {}): CheckReport {
+  const version = versionOrNull();
+  return finish(
+    {
+      schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
+      kind: 'universal-i18n.check',
+      producer: { toolId: 'universal-i18n', version: version ?? 'unknown' },
+      targetCommit: null,
+      worktreeDirty: null,
+      mode: 'actual',
+      release: opts.release ?? false,
+      status: 'error',
+      errors: [message],
+      notes: [],
+      locales: null,
+      coverage: [],
+      critical: [],
+      runtime: RUNTIME,
+      limitations: [RUNTIME_NOTE, 'the config or a file it names could not be read: nothing was checked', ...(version === null ? ['the installed package has no package.json: version unknown'] : [])],
+    },
+    opts.now ?? new Date(),
+  );
+}

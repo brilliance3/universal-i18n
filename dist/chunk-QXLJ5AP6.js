@@ -7,7 +7,7 @@ import {
   nativeName,
   normalizePreference,
   resolveLocale
-} from "./chunk-XSPXN2O3.js";
+} from "./chunk-E7VWDR3X.js";
 
 // packages/react/src/provider.tsx
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
