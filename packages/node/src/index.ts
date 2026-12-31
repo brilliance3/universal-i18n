@@ -8,3 +8,6 @@ export * from './init';
 export { main } from './cli';
 export * from './report';
 export * from './review';
+export * from './delta';
+export * from './render-evidence';
+export * from './store';

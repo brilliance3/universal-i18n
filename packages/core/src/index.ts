@@ -15,3 +15,4 @@ export * from './pack';
 export * from './pack-pipeline';
 export * from './pack-cache';
 export * from './content-language';
+export * from './locale-settings';

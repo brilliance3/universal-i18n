@@ -7,5 +7,6 @@
   2. 원본 앱과의 동작 비교(비공개 작업 저장소에서 수행)
   3. `pnpm dist && pnpm check:dist && pnpm check:consumer`
   4. `package.json` 버전 올리기, 변경 내역 기록, 커밋, 태그 `vX.Y.Z`
-  5. 앱마다 별도 PR로 고정 버전을 올리고 그 앱의 검사·회귀 테스트를 돌린다. **여러 앱을 한 번에 올리지 않는다.**
+  5. `docs/BADS_HANDOFF.md`의 버전·`entrySha256`(`sha256sum dist/cli.js`)·schemaVersion·검증 결과를 갱신한다. BADS Orchestrator의 잠금은 그 저장소의 별도 PR로 바꾼다.
+  6. 앱마다 별도 PR로 고정 버전을 올리고 그 앱의 검사·회귀 테스트를 돌린다. **여러 앱을 한 번에 올리지 않는다.**
 - 깨지는 변경(MAJOR): API 이름·동작, 저장 형식 읽기, 누락 정책. 반드시 이전 가이드에 적는다.

@@ -2,6 +2,36 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## 0.4.0 — 2026-12-31 (tag pending owner approval)
+
+Added:
+
+- Registered vs release-ready languages: `check --json` (schema **1.1**, additive: every 1.0 field keeps its meaning; a consumer pinning `"1.0"` must accept `1.x`) lists `locales.releaseReady` and, per language, `releaseReady` and `releaseBlockers` (`not-active`, `unreviewed`, `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`, `catalog-files`, `release-check-failed`). Release-ready needs the release check to pass for that language, with or without `--release`. Machine and draft text are never release-ready.
+- Texts for a person to judge, counted per language and never failing `check`: `sameAsSource` (translation identical to source text with words in it) and `inconsistent` (one source text translated differently under different keys); `sourceDuplicates` counts source texts used by several keys.
+- `universal-i18n report [--release] [<lang>]`: the per-language completeness table, and with a language the texts behind its counts.
+- `universal-i18n delta --since <git-ref> [--json] [<lang>]`: source keys added, changed and removed since a git ref, and per language which keys to `translate` (missing, or older than the source change) and which to `review` (translated in the same change), with the source characters to translate against retranslating everything ([`schemas/delta.schema.json`](schemas/delta.schema.json)). Only changed text needs to reach a translation tool.
+- `check --render <bds-report.json>`: layout results of a real design-system render (`bds render --locales … --json`, headless Chromium) read into check. Clipped text, sideways scrolling, failed loads and page errors of a registered language are check errors named by language and block its release-ready; `check --json` records them in `runtime.render` (`runtime.screens` `pass`/`fail`). A browser locale maps to the registry as the app resolves it (zh-TW → zh-Hant, en-US → en), else to the only registry language of that language (pt → pt-BR); only active languages gate, by the finding's own locale; unmatched locales are listed in `runtime.render.unmatched` and a limitation. Pseudo locales are recorded, never gating. Node API: `readRenderEvidence`, `renderErrors`, `LAYOUT_RULES`.
+- Store listings (`storeListing`): App Store / Google Play text per language checked against the stores' character limits (`check`; a shipped language without one fails `check --release`), store codes for the 39 languages, `store export --out <dir>` (fastlane layout) and `store brief [--json]`. Node API: `checkStoreListings`, `exportStoreListings`, `storeBrief`, `storeLocale`, `STORE_LOCALES`, `STORE_FIELDS`.
+- `universal-i18n pseudo --out <dir> [--rtl]`: pseudo `en-XA` (and right-to-left `ar-XB`) catalogs from the key source for layout tests, written outside the catalog folder.
+- `audit` kind `locale-format` (never blocking): `toLocale*String()` and `Intl` without a locale, and currency symbols glued to numbers.
+- Region apart from the UI language: `resolveLocaleSettings` (core) resolves the UI language, content language and formatting region together without one changing another; `formattingLocale(ui, region)` (English UI in Korea → `en-KR`), `regionOf`, `normalizeRegion`, `RegionPreference`. Device region: `readDeviceRegion` (expo, `regionCode` from expo-localization), `browserRegion` (react).
+- Node API: `sourceDelta`, `formatDelta`, `DeltaSetupError`, `DELTA_SCHEMA_VERSION` and their types; `formatLocaleReport`, `formatLocaleDetail`, `translationQuality`, `sourceDuplicates`, type `ReleaseBlocker`.
+
+Fixed: `pseudoLocalize` keeps i18next `{{value, format}}`, `$t(ns:key)` nesting and markup tags intact (they were accented and broken).
+
+Fixed: plain `check` names a catalog that is not JSON (exit 2) instead of printing a stack trace.
+
+Unchanged: `check` without `--json`, `audit --json`, exit codes.
+
+Docs: [`docs/BADS_HANDOFF.md`](docs/BADS_HANDOFF.md) — lock values, the BADS Orchestrator adapter change and its verification for this version.
+
+Compatibility (read before bumping a pin):
+
+- `check --json` now says `schemaVersion: "1.1"`, and `CHECK_REPORT_SCHEMA_VERSION` is `'1.1'`. Every 1.0 field keeps its meaning; `runtime.screens` can be `pass`/`fail` only with `--render`. A consumer that pins `"1.0"` or rejects extra properties must accept `1.x` (the BADS Orchestrator validates with the schema of the pinned commit, so it reads 1.1 as long as the lock says so).
+- TypeScript: `LocaleCoverage` and `CheckReport` gained required fields; code that only reads them is unaffected, code that builds them must add the fields. `CheckReport.runtime.screens` widened to `'not-run' | 'pass' | 'fail'`.
+- `audit --json` may list `locale-format` findings; `blocking` still counts hard-coded text only.
+- New config keys (`storeListing`) and options (`--render`) change nothing unless used.
+
 ## 0.3.0
 
 Added (BADS master spec I18-01, I18-02 and I18-06; BADS-Orchestrator INTEGRATION.md "universal-i18n: check에 JSON 출력과 --version이 없습니다"):

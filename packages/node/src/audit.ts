@@ -25,11 +25,11 @@ import { join, relative, sep } from 'node:path';
 import { flattenTree, PLURAL_SUFFIX } from '@universal-i18n/core';
 import type { AppConfig, LoadedApp } from './config';
 
-export type AuditKind = 'hardcoded' | 'dynamic-key' | 'unused-key' | 'rtl-css';
+export type AuditKind = 'hardcoded' | 'dynamic-key' | 'unused-key' | 'rtl-css' | 'locale-format';
 export type AuditFinding = { kind: AuditKind; file: string; line: number; text: string; suggest?: string };
 export type AuditResult = { findings: AuditFinding[]; files: number; blocking: number };
 
-const KIND_ORDER: AuditKind[] = ['hardcoded', 'dynamic-key', 'unused-key', 'rtl-css'];
+const KIND_ORDER: AuditKind[] = ['hardcoded', 'dynamic-key', 'unused-key', 'rtl-css', 'locale-format'];
 const DEFAULT_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.css', '.scss', '.less'];
 const CSS = /\.(css|scss|less)$/;
 const JSX = /\.(tsx|jsx)$/;
@@ -226,6 +226,16 @@ export function auditSources(input: AuditInput): AuditResult {
         }
       }
     }
+    if (!isCss) {
+      // Formatting that ignores the app's language: toLocale*String() and Intl without a locale use the
+      // device's, so an English UI on a Korean phone shows Korean dates. A currency symbol glued to a number
+      // puts it on the wrong side or with the wrong separators in other languages.
+      for (const m of code.matchAll(/\.toLocale(?:Date|Time)?String\(\s*\)/g)) add('locale-format', m.index! + 1, m[0].slice(1), 'formatDateTime(value, formatLocale, options, timeZone), or pass the locale');
+      for (const m of code.matchAll(/\bnew\s+Intl\.(?:NumberFormat|DateTimeFormat|RelativeTimeFormat|PluralRules|ListFormat|DisplayNames)\(\s*(?:\)|undefined\b|\[\s*\])/g)) add('locale-format', m.index!, m[0], 'pass the app locale as the first argument');
+      for (const re of [/(["'`])[$€£¥₩]\1\s*\+/g, /\+\s*(["'`])\s*(?:[€£¥₩$]|원|円|元)\s*\1/g, /[$€£¥₩]\$\{/g, /\}(?:원|円|元)/g]) {
+        for (const m of code.matchAll(re)) add('locale-format', m.index!, m[0], 'formatMoney(minorUnits, formatLocale, currency)');
+      }
+    }
     if (rtl) {
       const pats = isCss
         ? [/\b(?:margin|padding|border)-(?:left|right)\b/g, /\btext-align\s*:\s*(?:left|right)\b/g, /\bfloat\s*:\s*(?:left|right)\b/g]
@@ -268,12 +278,14 @@ const TITLES: Record<AuditKind, string> = {
   'dynamic-key': 'Dynamic keys',
   'unused-key': 'Unused keys',
   'rtl-css': 'Physical CSS directions',
+  'locale-format': 'Dates, numbers and money formatted without the app locale',
 };
 const HINTS: Record<AuditKind, string> = {
   hardcoded: 'move to the source catalog and call t(); add i18n-ignore for brand names or internal text',
   'dynamic-key': 'the check cannot see these keys: confirm every possible key exists in the source catalog',
   'unused-key': 'not referenced as a literal anywhere scanned: delete only after confirming no other code builds it',
   'rtl-css': 'a right-to-left language is registered: prefer margin-inline-start, text-align: start, Tailwind ms-/me-/ps-/pe-',
+  'locale-format': 'these follow the device, not the language the app shows; pass the app\'s formatLocale (resolveLocaleSettings) to Intl, formatDateTime or formatMoney',
 };
 
 export function formatAudit(r: AuditResult, app?: string): string {

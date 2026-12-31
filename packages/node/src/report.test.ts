@@ -68,15 +68,17 @@ describe('check --json', () => {
     expect(r.code).toBe(0);
     const j = JSON.parse(r.stdout);
     expect(validate(j), JSON.stringify(validate.errors)).toBe(true);
-    expect(j).toMatchObject({ schemaVersion: '1.0', kind: 'universal-i18n.check', producer: { toolId: 'universal-i18n', version: toolVersion() }, mode: 'actual', release: false, status: 'pass', errors: [] });
+    expect(j).toMatchObject({ schemaVersion: '1.1', kind: 'universal-i18n.check', producer: { toolId: 'universal-i18n', version: toolVersion() }, mode: 'actual', release: false, status: 'pass', errors: [] });
     expect(j.notes).toEqual(['ja (planned): 25% translated — not offered until it is complete and active']);
   });
 
   it('separates registered, shipped and planned languages: a registered language is not a shipped one', () => {
     const j = JSON.parse(run(['check', '--json'], app()).stdout);
-    expect(j.locales).toEqual({ registered: 4, shipped: ['ko', 'en', 'ar'], remoteActive: [], planned: ['ja'], disabled: [] });
+    expect(j.locales).toEqual({ registered: 4, shipped: ['ko', 'en', 'ar'], remoteActive: [], planned: ['ja'], disabled: [], releaseReady: ['ko', 'en'] });
     const ja = j.coverage.find((c: { tag: string }) => c.tag === 'ja');
-    expect(ja).toEqual({ tag: 'ja', tier: 'bundled', status: 'planned', reviewStatus: 'machine', shipped: false, keys: 4, translated: 1, missing: 3, criticalMissing: 2, problems: 0 });
+    expect(ja).toEqual({ tag: 'ja', tier: 'bundled', status: 'planned', reviewStatus: 'machine', shipped: false, keys: 4, translated: 1, missing: 3, criticalMissing: 2, problems: 0, sameAsSource: 0, inconsistent: 0, releaseReady: false, releaseBlockers: ['not-active', 'unreviewed', 'missing-keys', 'critical-missing', 'catalog-files'] });
+    // ar ships (bundled, active) but its text is a draft: registered and shipped, not verified for release.
+    expect(j.coverage.find((c: { tag: string }) => c.tag === 'ar')).toMatchObject({ shipped: true, releaseReady: false, releaseBlockers: ['unreviewed'] });
     expect(j.coverage.find((c: { tag: string }) => c.tag === 'ko')).toMatchObject({ shipped: true, keys: 4, translated: 4, missing: 0 });
   });
 
@@ -266,5 +268,170 @@ describe('check --json: review findings', () => {
     expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(false);
     writeFileSync(join(repo, 'android/res/values/strings.xml'), '<resources><string name="app_name">x</string></resources>');
     expect(JSON.parse(run(['check', '--json'], join(repo, 'app')).stdout).worktreeDirty).toBe(true);
+  });
+});
+
+describe('release-ready languages and texts to judge (schema 1.1)', () => {
+  const cov = (root: string, tag: string) => JSON.parse(run(['check', '--json'], root).stdout).coverage.find((c: { tag: string }) => c.tag === tag);
+  const writeIn = (root: string, rel: string, data: unknown) => {
+    mkdirSync(join(root, rel, '..'), { recursive: true });
+    writeFileSync(join(root, rel), JSON.stringify(data, null, 2));
+  };
+
+  it('a reviewed, complete language is release-ready; broken or critical-missing text is not, and says why', () => {
+    expect(cov(app(), 'en')).toMatchObject({ releaseReady: true, releaseBlockers: [] });
+    const broken = app({ en: { game: { start: 'Start', score: 'Score {points}' }, legal: { terms: 'Terms', refund: 'Refunds' } } });
+    expect(cov(broken, 'en')).toMatchObject({ releaseReady: false, releaseBlockers: ['broken-text', 'release-check-failed'] });
+    const gap = app({ en: { game: { start: 'Start', score: 'Score {n}' }, legal: { terms: 'Terms' } } });
+    expect(cov(gap, 'en')).toMatchObject({ releaseReady: false, releaseBlockers: ['missing-keys', 'critical-missing', 'release-check-failed'] });
+    expect(JSON.parse(run(['check', '--json'], gap).stdout).locales.releaseReady).toEqual(['ko']);
+  });
+
+  it('with a review lock, a reviewed language changed since review is not release-ready', () => {
+    const root = app();
+    writeIn(root, 'universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], reviewLock: 'locales/review.lock.json' });
+    // Never approved: the release check names it too.
+    expect(cov(root, 'en').releaseBlockers).toEqual(['review-outdated', 'release-check-failed']);
+    expect(run(['review', 'approve', 'en'], root).code).toBe(0);
+    expect(cov(root, 'en')).toMatchObject({ releaseReady: true, releaseBlockers: [] });
+    writeIn(root, 'locales/catalogs/ko/game.json', { start: '게임 시작', score: '점수 {n}' });
+    expect(cov(root, 'en').releaseBlockers).toEqual(['review-outdated', 'release-check-failed']);
+  });
+
+  it('same as source counts text with words only, never a bare placeholder pattern', () => {
+    const root = app({ en: { game: { start: 'Start', score: 'Score {n}' }, legal: { terms: 'Terms', refund: 'Refunds' } } });
+    writeIn(root, 'locales/catalogs/ko/game.json', { start: '시작', score: '점수 {n}', ratio: '{n} / {total}', brand: 'Tilt Maze' });
+    writeIn(root, 'locales/catalogs/en/game.json', { start: 'Start', score: 'Score {n}', ratio: '{n} / {total}', brand: 'Tilt Maze' });
+    writeIn(root, 'locales/catalogs/ar/game.json', { start: 'ابدأ', score: 'النقاط {n}', ratio: '{n} / {total}', brand: 'Tilt Maze' });
+    expect(cov(root, 'en').sameAsSource).toBe(1);
+    expect(run(['report', 'en'], root).stdout).toContain('- game:brand: "Tilt Maze"');
+    // A count for a person to judge: it never fails check.
+    expect(run(['check'], root).code).toBe(0);
+  });
+
+  it('one source text under two keys translated differently is inconsistent; the source duplicates are counted', () => {
+    const root = app();
+    writeIn(root, 'locales/catalogs/ko/game.json', { start: '시작', score: '점수 {n}', go: '시작' });
+    writeIn(root, 'locales/catalogs/en/game.json', { start: 'Start', score: 'Score {n}', go: 'Go' });
+    writeIn(root, 'locales/catalogs/ar/game.json', { start: 'ابدأ', score: 'النقاط {n}', go: 'ابدأ' });
+    const j = JSON.parse(run(['check', '--json'], root).stdout);
+    expect(validate(j), JSON.stringify(validate.errors)).toBe(true);
+    expect(j.sourceDuplicates).toBe(1);
+    expect(cov(root, 'en').inconsistent).toBe(1);
+    expect(cov(root, 'ar').inconsistent).toBe(0);
+    expect(run(['report', 'en'], root).stdout).toContain('- "시작"\n  - game:start: "Start"\n  - game:go: "Go"');
+  });
+
+  it('report prints the table with registered, shipped and release-ready languages, exit 0 even when check fails', () => {
+    const gap = app({ en: { game: { start: 'Start', score: 'Score {n}' }, legal: { terms: 'Terms' } } });
+    const r = run(['report'], gap);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('# Languages (check): 4 registered, 3 shipped, 1 release-ready');
+    expect(r.stdout).toContain('check: fail (1 problem(s): run universal-i18n check)');
+    expect(r.stdout).toContain('| en | bundled / active | reviewed | 75% (3/4) | 1 (1) | 0 | 0 | 0 | no: missing keys, critical keys missing, release check errors |');
+    expect(r.stdout).toContain('| ar | bundled / active | draft | 100% (4/4) | 0 (0) | 0 | 0 | 0 | no: machine or draft text |');
+    expect(run(['report', '--release'], gap).stdout).toContain('# Languages (release):');
+  });
+
+  it.each([[['report', '--json']], [['report', 'en', 'ar']], [['report', 'xx']]])('%j is refused with exit 2', (argv) => {
+    expect(run(argv, app()).code).toBe(2);
+  });
+});
+
+describe('release-ready review findings', () => {
+  const writeIn = (root: string, rel: string, data: unknown) => {
+    mkdirSync(join(root, rel, '..'), { recursive: true });
+    writeFileSync(join(root, rel), typeof data === 'string' ? data : JSON.stringify(data, null, 2));
+  };
+  const json = (root: string, ...a: string[]) => JSON.parse(run(['check', '--json', ...a], root).stdout);
+  const cov = (root: string, tag: string) => json(root).coverage.find((c: { tag: string }) => c.tag === tag);
+
+  it('no key source catalog: no language is release-ready', () => {
+    const root = app();
+    execFileSync('rm', ['-rf', join(root, 'locales/catalogs/ko'), join(root, 'locales/catalogs/ar')]);
+    const j = json(root);
+    expect(j.locales.releaseReady).toEqual([]);
+    expect(j.coverage.find((c: { tag: string }) => c.tag === 'ar').releaseBlockers).toContain('catalog-files');
+  });
+
+  it('a missing namespace file blocks the language even when that source namespace is empty', () => {
+    const root = app();
+    writeIn(root, 'locales/catalogs/ko/empty.json', {});
+    writeIn(root, 'locales/catalogs/ar/empty.json', {});
+    writeIn(root, 'locales/catalogs/ja/empty.json', {});
+    expect(run(['check'], root).code).toBe(1);
+    expect(cov(root, 'en')).toMatchObject({ releaseReady: false });
+    expect(cov(root, 'en').releaseBlockers).toEqual(['catalog-files', 'release-check-failed']);
+  });
+
+  it('an unknown namespace file, missing native strings or a broken source catalog: the language the release check names is not release-ready', () => {
+    const extra = app();
+    writeIn(extra, 'locales/catalogs/en/extra.json', {});
+    expect(cov(extra, 'en').releaseBlockers).toEqual(['catalog-files', 'release-check-failed']);
+    expect(json(extra).locales.releaseReady).toEqual(['ko']);
+    const native = app();
+    writeIn(native, 'universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], nativeStrings: { dir: 'native', ios: ['CFBundleDisplayName'] } });
+    for (const t of ['ko', 'en']) writeIn(native, `native/${t}.json`, { ios: { CFBundleDisplayName: 'x' }, android: {} });
+    expect(cov(native, 'ar').releaseBlockers).toContain('release-check-failed');
+    expect(json(native).locales.releaseReady).toEqual(['ko', 'en']);
+    const src = app();
+    writeIn(src, 'locales/catalogs/ko/legal.json', ['약관']);
+    const j = json(src);
+    // check names the languages compared with it; the source itself counts as broken text.
+    expect(j.coverage.find((c: { tag: string }) => c.tag === 'ko').releaseBlockers).toEqual(['broken-text']);
+    expect(j.locales.releaseReady).toEqual([]);
+    expect(j.coverage.every((c: { translated: number }) => c.translated >= 0)).toBe(true);
+    expect(validate(j), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it('release-ready always means a release check: a release-only error blocks it without --release too', () => {
+    const root = app();
+    writeIn(root, 'universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], nativeStrings: { dir: 'native', iosInfoPlist: 'Info.plist' } });
+    for (const t of ['ko', 'en', 'ar']) writeIn(root, `native/${t}.json`, { ios: {}, android: {} });
+    writeIn(root, 'Info.plist', '<plist><dict><key>NSCameraUsageDescription</key><string>x</string></dict></plist>');
+    expect(run(['check'], root).code).toBe(0);
+    expect(json(root).locales.releaseReady).toEqual([]);
+    expect(cov(root, 'en').releaseBlockers).toEqual(['release-check-failed']);
+  });
+
+  it('an error that names no language blocks every language', () => {
+    const root = app();
+    writeIn(root, 'universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], generated: { keys: 'src/keys.ts' } });
+    const j = json(root);
+    expect(j.status).toBe('fail');
+    expect(j.locales.releaseReady).toEqual([]);
+    expect(cov(root, 'ko').releaseBlockers).toEqual(['release-check-failed']);
+  });
+
+  it('plural forms of one key are not duplicates and not inconsistent', () => {
+    const root = app();
+    writeIn(root, 'locales/catalogs/ko/game.json', { start: '시작', score: '점수 {n}', dur_one: '{count}분', dur_other: '{count}분' });
+    writeIn(root, 'locales/catalogs/en/game.json', { start: 'Start', score: 'Score {n}', dur_one: '{count} minute', dur_other: '{count} minutes' });
+    writeIn(root, 'locales/catalogs/ar/game.json', { start: 'ابدأ', score: 'النقاط {n}', dur_zero: 'a', dur_one: 'b', dur_two: 'c', dur_few: 'd', dur_many: 'e', dur_other: 'f' });
+    const j = json(root);
+    expect(j.sourceDuplicates).toBe(0);
+    expect(cov(root, 'en').inconsistent).toBe(0);
+    // Two different keys with the same text still count, compared by their `_other` form.
+    writeIn(root, 'locales/catalogs/ko/game.json', { start: '시작', score: '점수 {n}', dur_one: '{count}분', dur_other: '{count}분', wait_other: '{count}분' });
+    writeIn(root, 'locales/catalogs/en/game.json', { start: 'Start', score: 'Score {n}', dur_one: '{count} minute', dur_other: '{count} minutes', wait_other: '{count} min' });
+    writeIn(root, 'locales/catalogs/ar/game.json', { start: 'ابدأ', score: 'النقاط {n}', dur_zero: 'a', dur_one: 'b', dur_two: 'c', dur_few: 'd', dur_many: 'e', dur_other: 'f', wait_zero: 'a', wait_one: 'b', wait_two: 'c', wait_few: 'd', wait_many: 'e', wait_other: 'f' });
+    expect(json(root).sourceDuplicates).toBe(1);
+    expect(cov(root, 'en').inconsistent).toBe(1);
+    expect(cov(root, 'ar').inconsistent).toBe(0);
+  });
+
+  it('limitations keep their 1.0 content; never approved reads as such', () => {
+    const root = app();
+    expect(json(root).limitations).toEqual(['check reads catalog files only: screens, layout and devices were not run', 'not a git checkout holding the registry (or git unavailable): no commit recorded']);
+    writeIn(root, 'universal-i18n.config.json', { registry: 'locales/registry.json', catalogs: 'locales/catalogs', critical: ['legal'], reviewLock: 'review.lock.json' });
+    expect(run(['report'], root).stdout).toContain('| en | bundled / active | reviewed | 100% (4/4) | 0 (0) | 0 | 0 | 0 | no: not approved since its last change (review lock), release check errors |');
+  });
+
+  it('plain check reports a catalog that is not JSON instead of crashing', () => {
+    const root = app();
+    writeIn(root, 'locales/catalogs/en/game.json', '{ nope');
+    const r = run(['check'], root);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('game.json');
   });
 });

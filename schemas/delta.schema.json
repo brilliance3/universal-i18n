@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/brilliance3/universal-i18n/schemas/delta.schema.json",
+  "title": "universal-i18n delta report",
+  "description": "`universal-i18n delta --since <ref> --json`: source keys added, changed and removed since a git ref (compared with the working tree), and per language which keys to translate and which to review. Only translate tasks need a translator or a translation tool.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "since",
+    "keySource",
+    "source",
+    "languages"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "universal-i18n.delta"
+    },
+    "since": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "commit"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40,64}$"
+        }
+      }
+    },
+    "keySource": {
+      "type": "string"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "added",
+        "changed",
+        "removed"
+      ],
+      "properties": {
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ns:key"
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ns:key"
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ns:key"
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tag",
+          "status",
+          "reviewStatus",
+          "tasks",
+          "translateChars",
+          "fullChars"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ns",
+                "key",
+                "change",
+                "action",
+                "critical",
+                "source",
+                "sourceBefore",
+                "current",
+                "placeholders"
+              ],
+              "properties": {
+                "ns": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "change": {
+                  "enum": [
+                    "added",
+                    "changed"
+                  ],
+                  "description": "added: new since the ref; changed: its source text changed."
+                },
+                "action": {
+                  "enum": [
+                    "translate",
+                    "review"
+                  ],
+                  "description": "translate: the language lacks the key or its text predates the source change; review: source and translation both changed since the ref."
+                },
+                "critical": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "sourceBefore": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "current": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "placeholders": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "translateChars": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Characters of source text in the translate tasks."
+          },
+          "fullChars": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Characters of the whole source catalog (retranslating everything)."
+          }
+        }
+      }
+    }
+  }
+}

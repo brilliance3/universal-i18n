@@ -6,7 +6,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 declare const require: (id: string) => unknown;
 
-export type LocalizationModule = { getLocales(): Array<{ languageTag: string }> };
+export type LocalizationModule = { getLocales(): Array<{ languageTag: string; regionCode?: string | null }> };
 export type FileLike = { exists: boolean; textSync(): string; write(s: string): void; delete(): void; moveSync(dest: unknown, o?: { overwrite?: boolean }): void };
 export type FileSystemModule = {
   File: new (...parts: unknown[]) => FileLike;

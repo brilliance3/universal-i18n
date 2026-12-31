@@ -4,6 +4,7 @@ import {
   UNIVERSAL_LANGUAGE_LABEL,
   applyToDocument,
   browserLocales,
+  browserRegion,
   buildLanguageOptions,
   filterLanguageOptions,
   fold,
@@ -14,13 +15,14 @@ import {
   useBrowserLocales,
   useI18n,
   withUniversalLabel
-} from "./chunk-QXLJ5AP6.js";
-import "./chunk-E7VWDR3X.js";
+} from "./chunk-XV3AEDME.js";
+import "./chunk-CHFE3JHB.js";
 export {
   I18nProvider,
   UNIVERSAL_LANGUAGE_LABEL,
   applyToDocument,
   browserLocales,
+  browserRegion,
   buildLanguageOptions,
   filterLanguageOptions,
   fold,

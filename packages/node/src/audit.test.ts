@@ -202,3 +202,42 @@ export const notWrapped = '홈 화면';
   });
 });
 
+
+describe('locale-format: dates, numbers and money that ignore the app language', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ui18n-format-'));
+  mkdirSync(join(root, 'src'), { recursive: true });
+  writeFileSync(
+    join(root, 'src/Stats.tsx'),
+    [
+      'export const a = (d: Date) => d.toLocaleDateString();',
+      "export const b = (d: Date, l: string) => d.toLocaleDateString(l, { dateStyle: 'medium' });",
+      'export const c = new Intl.NumberFormat();',
+      "export const d = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });",
+      'export const e = (l: string) => new Intl.DateTimeFormat(l);',
+      "export const f = (x: number) => '$' + x.toFixed(2);",
+      'export const g = (x: number) => `₩${x}`;',
+      'export const h = (x: number) => `${x}원`;',
+      "export const i = (x: number) => x.toLocaleString(); // i18n-ignore",
+      'export const j = (n: number) => n.toString();',
+      '// d.toLocaleString() in a comment is not reported',
+    ].join('\n'),
+  );
+  const r = auditSources({ root, keySource: 'ko' });
+  const found = r.findings.filter((f) => f.kind === 'locale-format').map((f) => [f.line, f.text]);
+
+  it('flags toLocale*String() and Intl without a locale, and currency symbols glued to numbers', () => {
+    expect(found).toEqual([
+      [1, 'toLocaleDateString()'],
+      [3, 'new Intl.NumberFormat()'],
+      [4, 'new Intl.NumberFormat(undefined'],
+      [6, "'$' +"],
+      [7, '₩${'],
+      [8, '}원'],
+    ]);
+  });
+
+  it('never blocks a strict audit', () => {
+    expect(r.blocking).toBe(r.findings.filter((f) => f.kind === 'hardcoded').length);
+    expect(formatAudit(r)).toContain('Dates, numbers and money formatted without the app locale (6)');
+  });
+});

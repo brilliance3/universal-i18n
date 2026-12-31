@@ -26,9 +26,11 @@ const RLE = '\u202B';
 const PDF = '\u202C';
 
 export function pseudoLocalize(input: string, options: PseudoOptions = {}): string {
-  const parts = input.split(/(\{\w+\})/g);
-  const body = parts.map((p) => (/^\{\w+\}$/.test(p) ? p : p.replace(/[A-Za-z]/g, (ch) => ACCENTS[ch] ?? ch))).join('');
-  const visible = input.replace(/\{\w+\}/g, '').length;
+  // Kept as they are: {name}, i18next {{name, format}}, nesting $t(ns:key) and markup tags <strong>.
+  const KEEP = /(\{\{[^{}]*\}\}|\{\w+\}|\$t\([^)]*\)|<\/?[A-Za-z][^<>]*>)/g;
+  const parts = input.split(KEEP);
+  const body = parts.map((p, i) => (i % 2 === 1 ? p : p.replace(/[A-Za-z]/g, (ch) => ACCENTS[ch] ?? ch))).join('');
+  const visible = input.replace(KEEP, '').length;
   const pad = '~'.repeat(Math.max(1, Math.ceil(visible * PSEUDO_EXPANSION)));
   const out = `⟦${body} ${pad}⟧`;
   return options.rtl ? `${RLE}${out}${PDF}` : out;

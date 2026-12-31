@@ -1,6 +1,7 @@
 export type LocalizationModule = {
     getLocales(): Array<{
         languageTag: string;
+        regionCode?: string | null;
     }>;
 };
 export type FileLike = {

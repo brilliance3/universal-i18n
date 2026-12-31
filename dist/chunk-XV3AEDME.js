@@ -6,8 +6,9 @@ import {
   explicitPreference,
   nativeName,
   normalizePreference,
+  regionOf,
   resolveLocale
-} from "./chunk-E7VWDR3X.js";
+} from "./chunk-CHFE3JHB.js";
 
 // packages/react/src/provider.tsx
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -233,6 +234,13 @@ function browserLocales() {
   if (n.languages?.length) return [...n.languages];
   return n.language ? [n.language] : [];
 }
+function browserRegion() {
+  for (const l of browserLocales()) {
+    const r = regionOf(l);
+    if (r) return r;
+  }
+  return null;
+}
 var subscribe = (cb) => {
   const w = globalThis;
   w.addEventListener?.("languagechange", cb);
@@ -263,6 +271,7 @@ export {
   readOnlyStore,
   subscribeStorageKey,
   browserLocales,
+  browserRegion,
   useBrowserLocales,
   applyToDocument
 };

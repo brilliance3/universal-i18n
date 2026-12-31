@@ -48,6 +48,13 @@ export type AppConfig = {
    * translation was edited after approval (errors with --release). Commit this file.
    */
   reviewLock?: string;
+  /**
+   * App Store / Google Play listing text: `<dir>/<locale>.json` with `appStore` (name, subtitle, keywords,
+   * promotionalText, description, releaseNotes) and `googlePlay` (title, shortDescription, fullDescription,
+   * releaseNotes). `check` enforces the stores' limits; with --release every shipped language needs one.
+   * `universal-i18n store export --out fastlane/metadata` writes the fastlane layout.
+   */
+  storeListing?: { dir: string; platforms?: Array<'appStore' | 'googlePlay'>; appStoreLocales?: Record<string, string | null>; playLocales?: Record<string, string | null> };
   /** Native strings per locale (app name, permission prompts): `<dir>/<locale>.json` with required keys. */
   nativeStrings?: {
     dir: string;

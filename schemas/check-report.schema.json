@@ -5,35 +5,135 @@
   "description": "Written by `universal-i18n check --json`. Exit codes are those of `check`: 0 pass, 1 fail, 2 config or usage error (status \"error\").",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "kind", "producer", "targetCommit", "worktreeDirty", "mode", "release", "status", "errors", "notes", "locales", "coverage", "critical", "runtime", "limitations", "generatedAt", "contentDigest"],
+  "required": [
+    "schemaVersion",
+    "kind",
+    "producer",
+    "targetCommit",
+    "worktreeDirty",
+    "mode",
+    "release",
+    "status",
+    "errors",
+    "notes",
+    "locales",
+    "sourceDuplicates",
+    "coverage",
+    "critical",
+    "runtime",
+    "limitations",
+    "generatedAt",
+    "contentDigest"
+  ],
   "properties": {
-    "schemaVersion": { "const": "1.0" },
-    "kind": { "const": "universal-i18n.check" },
+    "schemaVersion": {
+      "const": "1.1",
+      "description": "1.1 adds locales.releaseReady, sourceDuplicates and per-language sameAsSource, inconsistent, releaseReady and releaseBlockers; every 1.0 field is unchanged. runtime.screens may be pass or fail with runtime.render (check --render)."
+    },
+    "kind": {
+      "const": "universal-i18n.check"
+    },
     "producer": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["toolId", "version"],
-      "properties": { "toolId": { "const": "universal-i18n" }, "version": { "type": "string", "minLength": 1 } }
-    },
-    "targetCommit": { "description": "git HEAD of the app checked; null outside a git checkout or when git is unavailable.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40,64}$" },
-    "worktreeDirty": { "description": "true when the app folder has uncommitted changes, so the report does not describe targetCommit exactly; null when unknown.", "type": ["boolean", "null"] },
-    "mode": { "description": "actual: the app's own files were read.", "const": "actual" },
-    "release": { "type": "boolean" },
-    "status": { "enum": ["pass", "fail", "error"] },
-    "errors": { "description": "The same lines `check` prints without --json. Any error means status fail (or error for a config problem).", "type": "array", "items": { "type": "string" } },
-    "notes": { "type": "array", "items": { "type": "string" } },
-    "locales": {
-      "description": "Registry counts. registered is every language in the registry, not the languages the app offers; shipped is bundled and active.",
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "required": ["registered", "shipped", "remoteActive", "planned", "disabled"],
+      "required": [
+        "toolId",
+        "version"
+      ],
       "properties": {
-        "registered": { "type": "integer", "minimum": 0 },
-        "shipped": { "$ref": "#/$defs/tags" },
-        "remoteActive": { "$ref": "#/$defs/tags" },
-        "planned": { "$ref": "#/$defs/tags" },
-        "disabled": { "$ref": "#/$defs/tags" }
+        "toolId": {
+          "const": "universal-i18n"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
       }
+    },
+    "targetCommit": {
+      "description": "git HEAD of the app checked; null outside a git checkout or when git is unavailable.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40,64}$"
+    },
+    "worktreeDirty": {
+      "description": "true when the app folder has uncommitted changes, so the report does not describe targetCommit exactly; null when unknown.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "mode": {
+      "description": "actual: the app's own files were read.",
+      "const": "actual"
+    },
+    "release": {
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "pass",
+        "fail",
+        "error"
+      ]
+    },
+    "errors": {
+      "description": "The same lines `check` prints without --json. Any error means status fail (or error for a config problem).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "locales": {
+      "description": "Registry counts. registered is every language in the registry, not the languages the app offers; shipped is bundled and active; releaseReady is the verified subset.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "registered",
+        "shipped",
+        "remoteActive",
+        "planned",
+        "disabled",
+        "releaseReady"
+      ],
+      "properties": {
+        "registered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shipped": {
+          "$ref": "#/$defs/tags"
+        },
+        "remoteActive": {
+          "$ref": "#/$defs/tags"
+        },
+        "planned": {
+          "$ref": "#/$defs/tags"
+        },
+        "disabled": {
+          "$ref": "#/$defs/tags"
+        },
+        "releaseReady": {
+          "$ref": "#/$defs/tags",
+          "description": "Languages verified for release: active, source or reviewed text, complete, no broken text, and with a review lock unchanged since review. A subset of the registered languages, never inferred from registration."
+        }
+      }
+    },
+    "sourceDuplicates": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Source texts used by more than one key."
     },
     "coverage": {
       "description": "One entry per registry language. keys counts the key source's keys (plural forms count once).",
@@ -41,32 +141,291 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tag", "tier", "status", "reviewStatus", "shipped", "keys", "translated", "missing", "criticalMissing", "problems"],
+        "required": [
+          "tag",
+          "tier",
+          "status",
+          "reviewStatus",
+          "shipped",
+          "keys",
+          "translated",
+          "missing",
+          "criticalMissing",
+          "problems",
+          "sameAsSource",
+          "inconsistent",
+          "releaseReady",
+          "releaseBlockers"
+        ],
         "properties": {
-          "tag": { "type": "string" },
-          "tier": { "type": "string" },
-          "status": { "type": "string" },
-          "reviewStatus": { "type": "string" },
-          "shipped": { "type": "boolean" },
-          "keys": { "type": "integer", "minimum": 0 },
-          "translated": { "type": "integer", "minimum": 0 },
-          "missing": { "type": "integer", "minimum": 0 },
-          "criticalMissing": { "description": "Missing keys in critical namespaces (never fall back at runtime).", "type": "integer", "minimum": 0 },
-          "problems": { "description": "Broken texts: placeholders, plural forms, empty values, foreign script.", "type": "integer", "minimum": 0 }
+          "tag": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
+          },
+          "shipped": {
+            "type": "boolean"
+          },
+          "keys": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "translated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "criticalMissing": {
+            "description": "Missing keys in critical namespaces (never fall back at runtime).",
+            "type": "integer",
+            "minimum": 0
+          },
+          "problems": {
+            "description": "Broken texts: placeholders, plural forms, empty values, foreign script.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "sameAsSource": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Translations identical to source text that has words; for a person to judge (loanwords and names are often right)."
+          },
+          "inconsistent": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Source texts used by several keys and translated differently."
+          },
+          "releaseReady": {
+            "type": "boolean"
+          },
+          "releaseBlockers": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "not-active",
+                "unreviewed",
+                "missing-keys",
+                "critical-missing",
+                "broken-text",
+                "review-outdated",
+                "catalog-files",
+                "release-check-failed"
+              ]
+            },
+            "description": "Why the language is not release-ready; empty when it is. catalog-files: a namespace file of the key source is missing, or an unknown one is present. release-check-failed: check --release reports an error naming this language, or one naming no language (with or without --release)."
+          }
         }
       }
     },
-    "critical": { "description": "Critical namespaces from the config.", "type": "array", "items": { "type": "string" } },
+    "critical": {
+      "description": "Critical namespaces from the config.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "runtime": {
-      "description": "check reads files only. Screens and devices are never reported as passed here.",
+      "description": "check reads files only; screens are 'not-run' unless --render gives a design-system render report, whose layout results (pass/fail) are recorded in render. Devices are never run here.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["screens", "devices"],
-      "properties": { "screens": { "const": "not-run" }, "devices": { "const": "not-run" } }
+      "required": [
+        "screens",
+        "devices"
+      ],
+      "properties": {
+        "screens": {
+          "enum": [
+            "not-run",
+            "pass",
+            "fail"
+          ]
+        },
+        "devices": {
+          "const": "not-run"
+        },
+        "render": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "toolVersion",
+            "report",
+            "reportSha256",
+            "status",
+            "browser",
+            "locales",
+            "unmatched",
+            "notRendered",
+            "findings"
+          ],
+          "description": "From `check --render <file>`: the design-system render report (bds render --locales … --json). Only layout rules count: render/overflow-x, render/text-clipped, render/load-failed, render/page-error at high or medium severity; each one of an active registry language is also a check error named by language and blocks only that language's release-ready.",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "toolVersion": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "report": {
+              "type": "string"
+            },
+            "reportSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "status": {
+              "enum": [
+                "not-run",
+                "pass",
+                "fail"
+              ]
+            },
+            "browser": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "locales": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "locale",
+                  "registered",
+                  "gating",
+                  "screens",
+                  "findings"
+                ],
+                "properties": {
+                  "locale": {
+                    "type": "string"
+                  },
+                  "registered": {
+                    "type": "boolean",
+                    "description": "Matched a registry language (the app's own locale matching, else the only registry language of that language)."
+                  },
+                  "screens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "findings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "gating": {
+                    "type": "boolean",
+                    "description": "An active registry language: its layout findings are check errors."
+                  }
+                }
+              }
+            },
+            "notRendered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Shipped languages with no rendered screen."
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "locale",
+                  "route",
+                  "viewport",
+                  "rule",
+                  "severity",
+                  "selector",
+                  "detail"
+                ],
+                "properties": {
+                  "locale": {
+                    "type": "string"
+                  },
+                  "route": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "viewport": {
+                    "type": "string"
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "enum": [
+                      "high",
+                      "medium"
+                    ]
+                  },
+                  "selector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "detail": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "unmatched": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Rendered locales matching no registered language (pseudo locales excluded); their findings gate nothing."
+            }
+          }
+        }
+      }
     },
-    "limitations": { "type": "array", "items": { "type": "string" } },
-    "generatedAt": { "type": "string", "format": "date-time" },
-    "contentDigest": { "description": "sha256 of this report without generatedAt and contentDigest: the same files give the same digest.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "contentDigest": {
+      "description": "sha256 of this report without generatedAt and contentDigest: the same files give the same digest.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
   },
-  "$defs": { "tags": { "type": "array", "items": { "type": "string" } } }
+  "$defs": {
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
 }
