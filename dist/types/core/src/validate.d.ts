@@ -34,6 +34,8 @@ export type NamespaceAnalysis = {
     errors: string[];
     /** Source keys (or plural forms) the target lacks. */
     missing: string[];
+    /** Source keys the target lacks at least one form of, counting each plural group once (compare with total). */
+    missingKeys: number;
     /** Keys in the source, counting each plural group once. */
     total: number;
 };

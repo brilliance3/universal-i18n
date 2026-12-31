@@ -485,7 +485,7 @@ function analyzeNamespace(locale, ns, source, target, options = {}) {
   const language = locale.split("-")[0].toLowerCase();
   const errors = [];
   const missing = [];
-  if (!target || typeof target !== "object" || Array.isArray(target)) return { errors: [`${locale}/${ns}: missing or not an object`], missing: [], total: 0 };
+  if (!target || typeof target !== "object" || Array.isArray(target)) return { errors: [`${locale}/${ns}: missing or not an object`], missing: [], missingKeys: 0, total: 0 };
   const s = flattenTree(source);
   const t = flattenTree(target);
   const base = (k) => k.replace(PLURAL_SUFFIX, "");
@@ -507,12 +507,15 @@ function analyzeNamespace(locale, ns, source, target, options = {}) {
     if (want.join() !== got.join()) errors.push(`${locale}/${ns}: placeholders ${k} [${got}] \u2260 [${want}]`);
     if (PLURAL_SUFFIX.test(k) && !pluralBases.has(b)) errors.push(`${locale}/${ns}: ${k} is plural but source is not`);
   }
+  let missingKeys = 0;
   for (const b of srcBases.keys()) {
+    const before = missing.length;
     if (pluralBases.has(b)) {
       for (const c of categories) if (!t.has(`${b}_${c}`)) missing.push(`${locale}/${ns}: missing plural ${b}_${c}`);
     } else if (!t.has(b)) missing.push(`${locale}/${ns}: missing key ${b}`);
+    if (missing.length > before) missingKeys++;
   }
-  return { errors, missing, total: srcBases.size };
+  return { errors, missing, missingKeys, total: srcBases.size };
 }
 
 // packages/core/src/pack.ts

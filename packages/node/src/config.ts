@@ -33,11 +33,41 @@ export type AppConfig = {
     supportedLocales?: string;
     /** Android 13+ per-app language list (`res/xml/locales_config.xml`). */
     androidLocaleConfig?: string;
+    /**
+     * Capacitor / native iOS: the folder holding Info.plist (e.g. `ios/App/App`). Gets
+     * `<locale>.lproj/InfoPlist.strings` for every shipped language from the `ios` native strings
+     * (app name, permission prompts). Expo apps use `expoLocalesMap` instead.
+     */
+    iosInfoPlistStrings?: string;
   };
   /** `audit`: folders to scan (default `src`), file extensions, paths to skip, translate function names (default `t`). */
   audit?: { dirs?: string[]; extensions?: string[]; ignore?: string[]; functions?: string[] };
+  /**
+   * Review record (`universal-i18n review approve`): what a person approved, as digests of the source and the
+   * translation. With it, `check` reports keys of a `reviewed` language whose source changed or whose
+   * translation was edited after approval (errors with --release). Commit this file.
+   */
+  reviewLock?: string;
   /** Native strings per locale (app name, permission prompts): `<dir>/<locale>.json` with required keys. */
-  nativeStrings?: { dir: string; ios?: string[]; android?: string[] };
+  nativeStrings?: {
+    dir: string;
+    ios?: string[];
+    android?: string[];
+    /**
+     * Capacitor / native iOS Info.plist. `check --release` requires text in every shipped language
+     * for each user-visible key it holds (`NS…UsageDescription`, `CFBundleDisplayName`, `CFBundleName`).
+     */
+    iosInfoPlist?: string;
+    /** Xcode `project.pbxproj`. `check --release` requires InfoPlist.strings in it and every shipped language in `knownRegions`. */
+    iosProject?: string;
+    /**
+     * Android `res` folder (e.g. `android/app/src/main/res`). `check --release` requires every
+     * `android` key (default `app_name`) with text in `values-<locale>/strings.xml` for every shipped language.
+     */
+    androidRes?: string;
+    /** Language of `res/values/` (no qualifier); that language may keep its text there. */
+    androidDefaultLocale?: string;
+  };
 };
 
 export type CatalogLayout = 'folders' | 'flat';
