@@ -2,6 +2,17 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## Unreleased
+
+Added:
+
+- Registered vs release-ready languages: `check --json` (schema **1.1**, additive: every 1.0 field is unchanged) lists `locales.releaseReady` and, per language, `releaseReady` and `releaseBlockers` (`not-active`, `unreviewed`, `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`). Machine and draft text are never release-ready.
+- Texts for a person to judge, counted per language and never failing `check`: `sameAsSource` (translation identical to source text with words in it) and `inconsistent` (one source text translated differently under different keys); `sourceDuplicates` counts source texts used by several keys.
+- `universal-i18n report [--release] [<lang>]`: the per-language completeness table, and with a language the texts behind its counts.
+- Node API: `formatLocaleReport`, `formatLocaleDetail`, `translationQuality`, `sourceDuplicates`, type `ReleaseBlocker`.
+
+Unchanged: `check` without `--json`, `audit --json`, exit codes.
+
 ## 0.3.0
 
 Added (BADS master spec I18-01, I18-02 and I18-06; BADS-Orchestrator INTEGRATION.md "universal-i18n: check에 JSON 출력과 --version이 없습니다"):

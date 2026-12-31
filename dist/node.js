@@ -12,6 +12,8 @@ import {
   checkReport,
   checkReviewLock,
   formatAudit,
+  formatLocaleDetail,
+  formatLocaleReport,
   generatedFiles,
   initApp,
   loadApp,
@@ -26,11 +28,13 @@ import {
   renderSupportedLocales,
   reviewState,
   runCheck,
+  sourceDuplicates,
   stripComments,
   supportedLocales,
   toolVersion,
+  translationQuality,
   validateOptions
-} from "./chunk-CLJCGCXV.js";
+} from "./chunk-HLEIBKAI.js";
 import "./chunk-E7VWDR3X.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -66,6 +70,8 @@ export {
   checkReport,
   checkReviewLock,
   formatAudit,
+  formatLocaleDetail,
+  formatLocaleReport,
   fsPackFiles,
   generatedFiles,
   initApp,
@@ -81,8 +87,10 @@ export {
   renderSupportedLocales,
   reviewState,
   runCheck,
+  sourceDuplicates,
   stripComments,
   supportedLocales,
   toolVersion,
+  translationQuality,
   validateOptions
 };

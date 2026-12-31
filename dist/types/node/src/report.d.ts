@@ -1,5 +1,7 @@
 import type { LoadedApp } from './config.js';
-export declare const CHECK_REPORT_SCHEMA_VERSION = "1.0";
+export declare const CHECK_REPORT_SCHEMA_VERSION = "1.1";
+/** Why a registered language cannot be released yet (see localeCoverage). */
+export type ReleaseBlocker = 'not-active' | 'unreviewed' | 'missing-keys' | 'critical-missing' | 'broken-text' | 'review-outdated';
 export type LocaleCoverage = {
     tag: string;
     tier: string;
@@ -14,6 +16,14 @@ export type LocaleCoverage = {
     criticalMissing: number;
     /** Broken texts: placeholders, plural forms, empty values, foreign script. */
     problems: number;
+    /** Translations identical to the source text that has words in it (loanwords and brand names are often fine: see `universal-i18n report <lang>`). */
+    sameAsSource: number;
+    /** Source texts used by several keys and translated differently between them. */
+    inconsistent: number;
+    /** Active, reviewed (or the source), complete, without broken text and, with a review lock, not changed since review. */
+    releaseReady: boolean;
+    /** Empty when releaseReady. */
+    releaseBlockers: ReleaseBlocker[];
 };
 /** `universal-i18n check --json`. Described by `schemas/check-report.schema.json`. */
 export type CheckReport = {
@@ -31,13 +41,17 @@ export type CheckReport = {
     status: 'pass' | 'fail' | 'error';
     errors: string[];
     notes: string[];
+    /** registered is every language in the registry; releaseReady the ones verified for release (coverage[].releaseBlockers says why the others are not). */
     locales: {
         registered: number;
         shipped: string[];
         remoteActive: string[];
         planned: string[];
         disabled: string[];
+        releaseReady: string[];
     } | null;
+    /** Source texts used by more than one key (each may need the same translation). */
+    sourceDuplicates: number;
     coverage: LocaleCoverage[];
     critical: string[];
     runtime: {
@@ -50,7 +64,22 @@ export type CheckReport = {
 };
 /** The version of this installed package: the nearest package.json named universal-i18n above this module. */
 export declare function toolVersion(): string;
-/** Per-language counts against the key source. The source language counts as fully translated. */
+/** Source texts used by more than one key, as text → `ns:key` list. */
+export declare function sourceDuplicates(app: LoadedApp): Map<string, string[]>;
+/** Findings that need a person to judge: translations equal to the source, and one source text translated differently. */
+export declare function translationQuality(app: LoadedApp, tag: string, duplicates?: Map<string, string[]>): {
+    sameAsSource: string[];
+    inconsistent: Array<{
+        source: string;
+        translations: Record<string, string>;
+    }>;
+};
+/**
+ * Per-language counts against the key source. The source language counts as fully translated.
+ * releaseReady separates a registered language from one verified for release: it must be active, its
+ * text the source or reviewed (machine and draft never are), complete, without broken text, and with a
+ * review lock, unchanged since a person approved it.
+ */
 export declare function localeCoverage(app: LoadedApp): LocaleCoverage[];
 /** The machine-readable result of `check`: the same errors and exit decision, plus coverage and provenance. */
 export declare function checkReport(app: LoadedApp, opts?: {
@@ -62,3 +91,7 @@ export declare function checkErrorReport(message: string, opts?: {
     release?: boolean;
     now?: Date;
 }): CheckReport;
+/** The per-language completeness table of `universal-i18n report` (Markdown). */
+export declare function formatLocaleReport(r: CheckReport): string;
+/** `universal-i18n report <language>`: the texts behind the counts, for a reviewer. */
+export declare function formatLocaleDetail(app: LoadedApp, tag: string): string;

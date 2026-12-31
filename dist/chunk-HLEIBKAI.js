@@ -764,7 +764,7 @@ import { createHash as createHash2 } from "crypto";
 import { existsSync as existsSync7, readFileSync as readFileSync6 } from "fs";
 import { dirname as dirname5, join as join6 } from "path";
 import { fileURLToPath } from "url";
-var CHECK_REPORT_SCHEMA_VERSION = "1.0";
+var CHECK_REPORT_SCHEMA_VERSION = "1.1";
 var cachedVersion;
 function toolVersion() {
   if (cachedVersion) return cachedVersion;
@@ -780,10 +780,55 @@ function toolVersion() {
     dir = up;
   }
 }
+function hasWords(text, style) {
+  let rest = text;
+  for (const p of placeholdersOf(text, style)) rest = rest.split(style === "double" ? `{{${p}}}` : `{${p}}`).join(" ");
+  return /\p{L}{2,}/u.test(rest.replace(/\{\{?[^}]*\}?\}/g, " "));
+}
+var usableTree2 = (t) => t && typeof t === "object" && !Array.isArray(t) ? t : null;
+function sourceDuplicates(app) {
+  const source = app.rawRegistry.keySource;
+  const byText = /* @__PURE__ */ new Map();
+  for (const ns of app.namespaces) {
+    for (const [k, v] of flattenTree(usableTree2(app.readNs(source, ns)) ?? {})) {
+      if (!v.trim()) continue;
+      const list = byText.get(v) ?? [];
+      list.push(`${ns}:${k}`);
+      byText.set(v, list);
+    }
+  }
+  return new Map([...byText].filter(([, keys]) => keys.length > 1));
+}
+function translationQuality(app, tag, duplicates = sourceDuplicates(app)) {
+  const source = app.rawRegistry.keySource;
+  const style = validateOptions(app).interpolation ?? "single";
+  const values = /* @__PURE__ */ new Map();
+  const sameAsSource = [];
+  if (tag === source) return { sameAsSource, inconsistent: [] };
+  for (const ns of app.namespaces) {
+    const src = flattenTree(usableTree2(app.readNs(source, ns)) ?? {});
+    const tgt = usableTree2(app.listNs(tag)?.includes(ns) ? app.readNs(tag, ns) : void 0);
+    if (!tgt) continue;
+    for (const [k, v] of flattenTree(tgt)) {
+      values.set(`${ns}:${k}`, v);
+      const s = src.get(k);
+      if (s !== void 0 && v === s && hasWords(s, style)) sameAsSource.push(`${ns}:${k}`);
+    }
+  }
+  const inconsistent = [];
+  for (const [text, keys] of duplicates) {
+    const translations = {};
+    for (const k of keys) if (values.has(k)) translations[k] = values.get(k);
+    if (new Set(Object.values(translations)).size > 1) inconsistent.push({ source: text, translations });
+  }
+  return { sameAsSource, inconsistent };
+}
 function localeCoverage(app) {
   const vopts = validateOptions(app);
   const source = app.rawRegistry.keySource;
   const critical = new Set(app.config.critical ?? []);
+  const duplicates = sourceDuplicates(app);
+  const lock = app.config.reviewLock ? safe(() => readReviewLock(app)) : null;
   return app.registry.locales.map((entry) => {
     const files = app.listNs(entry.tag) ?? [];
     let keys = 0;
@@ -803,6 +848,17 @@ function localeCoverage(app) {
       if (usable) problems += a.errors.length;
       else if (tgt !== void 0) problems += 1;
     }
+    const q = translationQuality(app, entry.tag, duplicates);
+    const blockers = [];
+    if (entry.status !== "active") blockers.push("not-active");
+    if (entry.reviewStatus !== "source" && entry.reviewStatus !== "reviewed") blockers.push("unreviewed");
+    if (missing) blockers.push("missing-keys");
+    if (criticalMissing) blockers.push("critical-missing");
+    if (problems) blockers.push("broken-text");
+    if (app.config.reviewLock && entry.tag !== source && entry.reviewStatus === "reviewed") {
+      const outdated = lock ? safe(() => reviewState(app, entry.tag, lock).tasks.some((t) => t.reason !== "missing")) : true;
+      if (outdated !== false) blockers.push("review-outdated");
+    }
     return {
       tag: entry.tag,
       tier: entry.tier,
@@ -813,9 +869,20 @@ function localeCoverage(app) {
       translated: keys - missing,
       missing,
       criticalMissing,
-      problems
+      problems,
+      sameAsSource: q.sameAsSource.length,
+      inconsistent: q.inconsistent.length,
+      releaseReady: blockers.length === 0,
+      releaseBlockers: blockers
     };
   });
+}
+function safe(f) {
+  try {
+    return f();
+  } catch {
+    return null;
+  }
 }
 function git(cwd, args) {
   const env = { ...process.env };
@@ -866,7 +933,8 @@ function checkReport(app, opts = {}) {
   const tags = (f) => reg.filter(f).map((l) => l.tag);
   const git2 = gitState(app);
   const version = versionOrNull();
-  const limitations = [RUNTIME_NOTE];
+  const coverage = localeCoverage(app);
+  const limitations = [RUNTIME_NOTE, "sameAsSource and inconsistent are counts for a person to judge; they never fail check"];
   if (version === null) limitations.push("the installed package has no package.json: version unknown");
   if (git2.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
   else if (git2.dirty) limitations.push("uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly");
@@ -888,9 +956,11 @@ function checkReport(app, opts = {}) {
         shipped: app.registry.bundledLocales,
         remoteActive: app.registry.remoteLocales,
         planned: tags((l) => l.status === "planned"),
-        disabled: tags((l) => l.status === "disabled")
+        disabled: tags((l) => l.status === "disabled"),
+        releaseReady: coverage.filter((c) => c.releaseReady).map((c) => c.tag)
       },
-      coverage: localeCoverage(app),
+      sourceDuplicates: sourceDuplicates(app).size,
+      coverage,
       critical: app.config.critical ?? [],
       runtime: RUNTIME,
       limitations
@@ -913,6 +983,7 @@ function checkErrorReport(message, opts = {}) {
       errors: [message],
       notes: [],
       locales: null,
+      sourceDuplicates: 0,
       coverage: [],
       critical: [],
       runtime: RUNTIME,
@@ -921,11 +992,52 @@ function checkErrorReport(message, opts = {}) {
     opts.now ?? /* @__PURE__ */ new Date()
   );
 }
+var BLOCKER_TEXT = {
+  "not-active": "not active",
+  unreviewed: "machine or draft text",
+  "missing-keys": "missing keys",
+  "critical-missing": "critical keys missing",
+  "broken-text": "broken text",
+  "review-outdated": "changed since review"
+};
+function formatLocaleReport(r) {
+  const pct = (c) => c.keys ? `${Math.floor(c.translated / c.keys * 1e3) / 10}%` : "-";
+  const out = [
+    `# Languages (${r.release ? "release" : "check"}): ${r.locales?.registered ?? 0} registered, ${r.locales?.shipped.length ?? 0} shipped, ${r.locales?.releaseReady.length ?? 0} release-ready`,
+    "",
+    `check: ${r.status}${r.errors.length ? ` (${r.errors.length} problem(s): run universal-i18n check)` : ""} \xB7 commit ${r.targetCommit?.slice(0, 12) ?? "unknown"}${r.worktreeDirty ? " (uncommitted changes)" : ""} \xB7 universal-i18n ${r.producer.version}`,
+    "",
+    "| Language | Tier / status | Text | Translated | Missing (critical) | Broken | Same as source | Inconsistent | Release-ready |",
+    "|---|---|---|---|---|---|---|---|---|"
+  ];
+  for (const c of r.coverage) {
+    out.push(`| ${c.tag} | ${c.tier} / ${c.status} | ${c.reviewStatus} | ${pct(c)} (${c.translated}/${c.keys}) | ${c.missing} (${c.criticalMissing}) | ${c.problems} | ${c.sameAsSource} | ${c.inconsistent} | ${c.releaseReady ? "yes" : `no: ${c.releaseBlockers.map((b) => BLOCKER_TEXT[b]).join(", ")}`} |`);
+  }
+  out.push("", `Source texts used by more than one key: ${r.sourceDuplicates}. Same as source and inconsistent are for a person to judge (\`universal-i18n report <language>\` lists them); they never fail check.`);
+  out.push(`Not checked here: ${r.limitations.join("; ")}.`);
+  return out.join("\n");
+}
+function formatLocaleDetail(app, tag) {
+  const q = translationQuality(app, tag);
+  const out = [`# ${tag}: texts to look at`, "", `## Same as the source (${q.sameAsSource.length})`];
+  const source = app.rawRegistry.keySource;
+  const srcText = (k) => {
+    const [ns, ...rest] = k.split(":");
+    return flattenTree(usableTree2(app.readNs(source, ns)) ?? {}).get(rest.join(":")) ?? "";
+  };
+  for (const k of q.sameAsSource) out.push(`- ${k}: ${JSON.stringify(srcText(k))}`);
+  out.push("", `## One source text, different translations (${q.inconsistent.length})`);
+  for (const i of q.inconsistent) {
+    out.push(`- ${JSON.stringify(i.source)}`);
+    for (const [k, v] of Object.entries(i.translations)) out.push(`  - ${k}: ${JSON.stringify(v)}`);
+  }
+  return out.join("\n");
+}
 
 // packages/node/src/cli.ts
 import { existsSync as existsSync8, mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "fs";
 import { dirname as dirname6, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
@@ -981,6 +1093,27 @@ function main(argv, cwd = process.cwd()) {
   }
   if (cmd === "audit") return printAudit(auditApp(app), rest);
   if (cmd === "review") return review(app, rest);
+  if (cmd === "report") {
+    const args = rest.filter((a, i) => a !== "--config" && rest[i - 1] !== "--config");
+    const unknown = args.filter((a) => a.startsWith("--") && a !== "--release");
+    const tags = args.filter((a) => !a.startsWith("--"));
+    if (unknown.length || tags.length > 1) {
+      console.error(`universal-i18n report: ${unknown.length ? `unknown option ${unknown[0]}` : "one language at most"}`);
+      console.error(USAGE);
+      return 2;
+    }
+    if (tags[0] && !app.registry.entry(tags[0])) {
+      console.error(`universal-i18n report: ${tags[0]} is not in the registry`);
+      return 2;
+    }
+    try {
+      console.log(tags[0] ? formatLocaleDetail(app, tags[0]) : formatLocaleReport(checkReport(app, { release: rest.includes("--release") })));
+    } catch (e) {
+      console.error(`universal-i18n: ${relativeTo(e.message)}`);
+      return 2;
+    }
+    return 0;
+  }
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
@@ -1116,8 +1249,12 @@ export {
   initApp,
   CHECK_REPORT_SCHEMA_VERSION,
   toolVersion,
+  sourceDuplicates,
+  translationQuality,
   localeCoverage,
   checkReport,
   checkErrorReport,
+  formatLocaleReport,
+  formatLocaleDetail,
   main
 };

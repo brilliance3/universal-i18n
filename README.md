@@ -30,18 +30,25 @@ npm install --save-exact "github:brilliance3/universal-i18n#v0.3.0" i18next@26.4
 | `universal-i18n/i18next` | Per-app translator: missing non-critical text falls back along the chain and is reported; critical namespaces (payment, legal, sign-in) never fall back; unknown keys render a visible `⟦key⟧` |
 | `universal-i18n/react` | `I18nProvider` / `useI18n`, headless language-picker model, browser storage and device languages, `<html lang dir>` |
 | `universal-i18n/expo` | Device languages via `expo-localization` (re-read on foreground), choice and pack files via `expo-file-system`, Expo `locales` map and iOS language list |
-| `universal-i18n/node` + `universal-i18n` CLI | `check [--release] [--json]`, `--version`, `review brief\|approve`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`, iOS `<locale>.lproj/InfoPlist.strings` for Capacitor), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
+| `universal-i18n/node` + `universal-i18n` CLI | `check [--release] [--json]`, `report [<lang>]`, `--version`, `review brief\|approve`, `generate` (key types, resources module, `supported-locales.json`, Android `locales_config.xml`, iOS `<locale>.lproj/InfoPlist.strings` for Capacitor), `audit [--strict] [--json]`, `init [--source ko] [--all]` |
 
 Apps already pinned to the old address (`github:brilliance3/brilliance3-universal-i18n-core#v0.1.0`) keep working: GitHub redirects the old repository name and the tag is the same commit. Switch to the new address when you next bump the pin.
 
 ## CLI: audit and init
 
 - `npx universal-i18n check [--release] --json` — the same check and exit code (0 pass, 1 fail, 2 config error), as one JSON report on stdout ([`schemas/check-report.schema.json`](schemas/check-report.schema.json)): the error lines, registered / shipped / planned languages kept apart, per-language key coverage (missing keys, missing critical keys, broken texts), the app's git commit and whether its folder has uncommitted changes, and a `contentDigest` that changes only when the result does. Screens and devices are always `not-run`: check reads files only. Without `--json` the output is unchanged.
+- `npx universal-i18n report [--release] [<lang>]` — the per-language completeness table: tier and status, text status (source / reviewed / draft / machine), translated share, missing and critical missing keys, broken texts, texts identical to the source, inconsistent translations, and whether the language is **release-ready**. With a language: the texts behind its "same as source" and "inconsistent" counts. Always exit 0 (`check` is the gate).
 - `npx universal-i18n --version` — the installed version.
 - `npx universal-i18n init [--source ko] [--all] [--interpolation single|double]` — for an app with no i18n yet: writes `universal-i18n.config.json`, `locales/registry.json` (source language + English active, English as `machine` until reviewed; `--all` registers the other 37 languages as `planned`), empty catalogs and the generated files, so `check` passes at once. It never overwrites a file.
 - `npx universal-i18n audit [--strict] [--json]` — report only, changes nothing: hard-coded text (JSX text, `placeholder`/`title`/`alt`/`label` and text `aria-*` such as `aria-label` (settings like `aria-live="polite"` are not text), string literals in the source script such as Hangul) with a suggested key, dynamic keys `t(var)` to check by hand, source keys no code mentions, and physical CSS directions (`margin-left`, `textAlign: 'right'`, Tailwind `ml-2`) when a right-to-left language is registered. `--strict` fails on hard-coded text. Silence a line with `i18n-ignore` (or `i18n-ignore-next-line` above it). Config: `"audit": { "dirs", "extensions", "ignore", "functions" }`; test files, generated files and the catalog folder are skipped. Without a config file it still runs, scanning `src` (or each `--dir`) as a `--source ko` app and writing nothing; unused keys and RTL CSS then need the config from `init`.
 
 The patterns follow public Claude i18n skills (hard-coded string search, dynamic-key review, logical CSS for RTL), fitted to this package's registry and checks.
+
+## Registered, shipped and release-ready languages
+
+A language in the registry is **registered**; bundled and active it is **shipped** (offered in the app). It is **release-ready** only when it is active, its text is the source or `reviewed` (machine and draft text never are), every key is there, no text is broken, and with a review lock nothing changed since a person approved it. `check --json` (schema 1.1) lists `locales.releaseReady` and, per language, `releaseBlockers` (`not-active`, `unreviewed`, `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`). Registering a language never makes it release-ready.
+
+Two counts are for a person to judge and never fail `check`: `sameAsSource` (a translation identical to source text that has words; a bare `{n} / {total}` is not counted; loanwords and names such as "Chat" or a brand are often right) and `inconsistent` (one source text used by several keys and translated differently; `sourceDuplicates` counts those source texts).
 
 ## Review record (changed source text)
 

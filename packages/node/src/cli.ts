@@ -15,11 +15,11 @@ import { generatedFiles, runCheck } from './check';
 import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
 import { languageFacts } from '@universal-i18n/core';
 import { initApp } from './init';
-import { checkErrorReport, checkReport, toolVersion } from './report';
+import { checkErrorReport, checkReport, formatLocaleDetail, formatLocaleReport, toolVersion } from './report';
 import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -78,6 +78,28 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
   }
   if (cmd === 'audit') return printAudit(auditApp(app), rest);
   if (cmd === 'review') return review(app, rest);
+  if (cmd === 'report') {
+    // Informational: exit 0 whatever it finds (check is the gate). A language lists the texts behind its counts.
+    const args = rest.filter((a, i) => a !== '--config' && rest[i - 1] !== '--config');
+    const unknown = args.filter((a) => a.startsWith('--') && a !== '--release');
+    const tags = args.filter((a) => !a.startsWith('--'));
+    if (unknown.length || tags.length > 1) {
+      console.error(`universal-i18n report: ${unknown.length ? `unknown option ${unknown[0]}` : 'one language at most'}`);
+      console.error(USAGE);
+      return 2;
+    }
+    if (tags[0] && !app.registry.entry(tags[0])) {
+      console.error(`universal-i18n report: ${tags[0]} is not in the registry`);
+      return 2;
+    }
+    try {
+      console.log(tags[0] ? formatLocaleDetail(app, tags[0]) : formatLocaleReport(checkReport(app, { release: rest.includes('--release') })));
+    } catch (e) {
+      console.error(`universal-i18n: ${relativeTo((e as Error).message)}`);
+      return 2;
+    }
+    return 0;
+  }
   if (cmd === 'generate') {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
