@@ -15,11 +15,12 @@ import { generatedFiles, runCheck } from './check';
 import { auditApp, auditSources, formatAudit, type AuditResult } from './audit';
 import { languageFacts } from '@universal-i18n/core';
 import { initApp } from './init';
+import { DeltaSetupError, formatDelta, sourceDelta } from './delta';
 import { checkErrorReport, checkReport, formatLocaleDetail, formatLocaleReport, toolVersion } from './report';
 import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -34,6 +35,11 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
   }
   // Paths in error messages relative to where the command ran, so a report does not depend on the checkout path.
   const relativeTo = (m: string) => m.split(`${resolve(cwd)}/`).join('');
+  const usage = (m: string) => {
+    console.error(`universal-i18n ${m}`);
+    console.error(USAGE);
+    return 2;
+  };
   const opt = (name: string) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : undefined;
@@ -78,6 +84,35 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
   }
   if (cmd === 'audit') return printAudit(auditApp(app), rest);
   if (cmd === 'review') return review(app, rest);
+  if (cmd === 'delta') {
+    // Informational: exit 0 whatever changed; 2 for a bad ref, option or language.
+    const args = rest.filter((a, i) => a !== '--config' && rest[i - 1] !== '--config');
+    let since: string | undefined;
+    let asJson = false;
+    const tags: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i]!;
+      if (a === '--json') asJson = true;
+      else if (a === '--since') {
+        since = args[++i];
+        if (!since || since.startsWith('--')) since = undefined;
+        if (since === undefined) return usage('delta: --since needs a git ref (a commit, branch or tag)');
+      } else if (a.startsWith('--')) return usage(`delta: unknown option ${a}`);
+      else tags.push(a);
+    }
+    if (!since) return usage('delta: --since <git-ref> is required');
+    if (tags.length > 1) return usage('delta: one language at most');
+    if (tags[0] && (!app.registry.entry(tags[0]) || tags[0] === app.rawRegistry.keySource)) return usage(`delta: ${tags[0]} is not a translated language in the registry`);
+    try {
+      const d = sourceDelta(app, since);
+      if (tags[0]) d.languages = d.languages.filter((l) => l.tag === tags[0]);
+      console.log(asJson ? JSON.stringify(d, null, 2) : formatDelta(d));
+      return 0;
+    } catch (e) {
+      console.error(`universal-i18n ${e instanceof DeltaSetupError ? 'delta' : ''}: ${relativeTo((e as Error).message)}`.replace(' :', ':'));
+      return 2;
+    }
+  }
   if (cmd === 'report') {
     // Informational: exit 0 whatever it finds (check is the gate). A language lists the texts behind its counts.
     const args = rest.filter((a, i) => a !== '--config' && rest[i - 1] !== '--config');

@@ -8,3 +8,4 @@ export * from './init.js';
 export { main } from './cli.js';
 export * from './report.js';
 export * from './review.js';
+export * from './delta.js';

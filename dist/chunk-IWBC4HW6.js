@@ -158,9 +158,35 @@ function readNativeStrings(app, tag) {
 }
 
 // packages/node/src/review.ts
-import { createHash } from "crypto";
 import { existsSync as existsSync4, mkdirSync, readFileSync as readFileSync4, writeFileSync } from "fs";
 import { dirname as dirname3 } from "path";
+
+// packages/node/src/catalog-groups.ts
+import { createHash } from "crypto";
+var base = (k) => k.replace(PLURAL_SUFFIX, "");
+function groups(tree) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [k, v] of [...flattenTree(tree)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const g = out.get(base(k)) ?? bare();
+    g[k] = v;
+    out.set(base(k), g);
+  }
+  return out;
+}
+var digest = (forms) => `sha256:${createHash("sha256").update(JSON.stringify(Object.entries(forms).sort(([a], [b]) => a < b ? -1 : 1))).digest("hex")}`;
+var usableTree = (t) => t && typeof t === "object" && !Array.isArray(t) ? t : {};
+function missingKeys(tag, src, tgt) {
+  const categories = pluralCategories(tag);
+  const out = /* @__PURE__ */ new Set();
+  for (const [key, forms] of src) {
+    const have = tgt.get(key);
+    const plural = Object.keys(forms).some((k) => PLURAL_SUFFIX.test(k));
+    const complete = !!have && (plural ? categories.every((c) => Object.hasOwn(have, `${key}_${c}`)) : Object.hasOwn(have, key));
+    if (!complete) out.add(key);
+  }
+  return out;
+}
+var bare = () => /* @__PURE__ */ Object.create(null);
 
 // packages/node/src/check.ts
 import { existsSync as existsSync3, readFileSync as readFileSync3 } from "fs";
@@ -324,35 +350,11 @@ function checkAndroidNative(app) {
 
 // packages/node/src/review.ts
 var DIGEST = /^sha256:[0-9a-f]{64}$/;
-var base = (k) => k.replace(PLURAL_SUFFIX, "");
-function groups(tree) {
-  const out = /* @__PURE__ */ new Map();
-  for (const [k, v] of [...flattenTree(tree)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
-    const g = out.get(base(k)) ?? bare();
-    g[k] = v;
-    out.set(base(k), g);
-  }
-  return out;
-}
-var digest = (forms) => `sha256:${createHash("sha256").update(JSON.stringify(Object.entries(forms).sort(([a], [b]) => a < b ? -1 : 1))).digest("hex")}`;
-var usableTree = (t) => t && typeof t === "object" && !Array.isArray(t) ? t : {};
-function missingKeys(tag, src, tgt) {
-  const categories = pluralCategories(tag);
-  const out = /* @__PURE__ */ new Set();
-  for (const [key, forms] of src) {
-    const have = tgt.get(key);
-    const plural = Object.keys(forms).some((k) => PLURAL_SUFFIX.test(k));
-    const complete = !!have && (plural ? categories.every((c) => Object.hasOwn(have, `${key}_${c}`)) : Object.hasOwn(have, key));
-    if (!complete) out.add(key);
-  }
-  return out;
-}
 var recordOf = (lock, tag, ns, key) => {
   const l = Object.hasOwn(lock.locales, tag) ? lock.locales[tag] : void 0;
   const n = l && Object.hasOwn(l, ns) ? l[ns] : void 0;
   return n && Object.hasOwn(n, key) ? n[key] : void 0;
 };
-var bare = () => /* @__PURE__ */ Object.create(null);
 function lockPath(app) {
   const rel = app.config.reviewLock;
   if (!rel) throw new ReviewSetupError('review needs "reviewLock" in the config, e.g. "reviewLock": "locales/review.lock.json"');
@@ -758,8 +760,138 @@ function initApp(root, opts = {}) {
   return [...values.map(([p]) => p), ...generated.map((f) => f.path)];
 }
 
-// packages/node/src/report.ts
+// packages/node/src/delta.ts
 import { execFileSync } from "child_process";
+var DELTA_SCHEMA_VERSION = "1.0";
+var DeltaSetupError = class extends Error {
+};
+function git(cwd, args) {
+  const env = { ...process.env };
+  for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[k];
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 3e4, maxBuffer: 256 * 1024 * 1024 });
+}
+function catalogsAt(app, commit) {
+  const cwd = app.catalogDir;
+  const flat = app.config.catalogLayout === "flat";
+  const source = app.rawRegistry.keySource;
+  let listing = [];
+  try {
+    listing = git(cwd, ["ls-tree", "--name-only", commit, "--", flat ? "./" : `./${source}/`]).split("\n").filter(Boolean);
+  } catch {
+  }
+  const namespaces = listing.map((p) => p.split("/").pop()).map((f) => flat ? new RegExp(`^([^.]+)\\.${source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.json$`).exec(f)?.[1] : f.endsWith(".json") ? f.slice(0, -5) : void 0).filter((n) => !!n).sort();
+  const readNs = (tag, ns) => {
+    let text;
+    try {
+      text = git(cwd, ["show", `${commit}:./${app.catalogFile(tag, ns)}`]);
+    } catch {
+      return void 0;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      return void 0;
+    }
+  };
+  return { readNs, namespaces };
+}
+var chars = (forms) => Object.values(forms).reduce((n, v) => n + [...v].length, 0);
+function sourceDelta(app, ref) {
+  let commit;
+  try {
+    commit = git(app.root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).trim();
+  } catch {
+    throw new DeltaSetupError(`${ref} is not a commit in the git checkout holding ${app.config.catalogs}`);
+  }
+  const then = catalogsAt(app, commit);
+  const source = app.rawRegistry.keySource;
+  const critical = new Set(app.config.critical ?? []);
+  const style = app.config.interpolation ?? "single";
+  const namespaces = [.../* @__PURE__ */ new Set([...app.namespaces, ...then.namespaces])].sort();
+  const added = [];
+  const changed = [];
+  const removed = [];
+  const changes = [];
+  for (const ns of namespaces) {
+    const now = groups(usableTree(app.namespaces.includes(ns) ? app.readNs(source, ns) : void 0));
+    const before = groups(usableTree(then.namespaces.includes(ns) ? then.readNs(source, ns) : void 0));
+    for (const [key, forms] of now) {
+      const b = before.get(key);
+      if (!b) {
+        added.push(`${ns}:${key}`);
+        changes.push({ ns, key, change: "added", forms, before: null });
+      } else if (digest(b) !== digest(forms)) {
+        changed.push(`${ns}:${key}`);
+        changes.push({ ns, key, change: "changed", forms, before: b });
+      }
+    }
+    for (const key of before.keys()) if (!now.has(key)) removed.push(`${ns}:${key}`);
+  }
+  let fullChars = 0;
+  for (const ns of app.namespaces) for (const forms of groups(usableTree(app.readNs(source, ns))).values()) fullChars += chars(forms);
+  const languages = [];
+  for (const entry of app.registry.locales) {
+    if (entry.tag === source || entry.status === "disabled") continue;
+    const tasks = [];
+    const nowByNs = /* @__PURE__ */ new Map();
+    const thenByNs = /* @__PURE__ */ new Map();
+    const lackingByNs = /* @__PURE__ */ new Map();
+    for (const c of changes) {
+      if (!nowByNs.has(c.ns)) {
+        const tgt = groups(usableTree(app.listNs(entry.tag)?.includes(c.ns) ? app.readNs(entry.tag, c.ns) : void 0));
+        nowByNs.set(c.ns, tgt);
+        thenByNs.set(c.ns, groups(usableTree(then.readNs(entry.tag, c.ns))));
+        lackingByNs.set(c.ns, missingKeys(entry.tag, groups(usableTree(app.readNs(source, c.ns))), tgt));
+      }
+      const current = nowByNs.get(c.ns).get(c.key) ?? null;
+      const was = thenByNs.get(c.ns).get(c.key);
+      let action;
+      if (!current || lackingByNs.get(c.ns).has(c.key)) action = "translate";
+      else if (c.change === "changed" && was && digest(was) === digest(current)) action = "translate";
+      else action = "review";
+      tasks.push({
+        ns: c.ns,
+        key: c.key,
+        change: c.change,
+        action,
+        critical: critical.has(c.ns),
+        source: c.forms,
+        sourceBefore: c.before,
+        current,
+        placeholders: placeholdersOf(Object.values(c.forms).join(" "), style).filter((p) => p !== "count")
+      });
+    }
+    languages.push({
+      tag: entry.tag,
+      status: entry.status,
+      reviewStatus: entry.reviewStatus,
+      tasks,
+      translateChars: tasks.filter((t) => t.action === "translate").reduce((n, t) => n + chars(t.source), 0),
+      fullChars
+    });
+  }
+  return { schemaVersion: DELTA_SCHEMA_VERSION, kind: "universal-i18n.delta", since: { ref, commit }, keySource: source, source: { added, changed, removed }, languages };
+}
+function formatDelta(d) {
+  const short = (list) => list.length > 5 ? `${list.slice(0, 5).join(", ")}, \u2026` : list.join(", ");
+  const out = [
+    `source (${d.keySource}) since ${d.since.ref} (${d.since.commit.slice(0, 12)}), compared with the working tree: ${d.source.added.length} added, ${d.source.changed.length} changed, ${d.source.removed.length} removed`
+  ];
+  if (d.source.added.length) out.push(`  added: ${short(d.source.added)}`);
+  if (d.source.changed.length) out.push(`  changed: ${short(d.source.changed)}`);
+  if (d.source.removed.length) out.push(`  removed: ${short(d.source.removed)}`);
+  for (const l of d.languages) {
+    const t = l.tasks.filter((x) => x.action === "translate").length;
+    const r = l.tasks.length - t;
+    const share = l.fullChars ? ` = ${Math.round(l.translateChars / l.fullChars * 1e3) / 10}% of retranslating everything` : "";
+    out.push(`${l.tag} (${l.status}, ${l.reviewStatus}): ${t} to translate, ${r} to review \u2014 ${l.translateChars} of ${l.fullChars} source characters${share}`);
+  }
+  if (!d.source.added.length && !d.source.changed.length) out.push("no source text to translate");
+  return out.join("\n");
+}
+
+// packages/node/src/report.ts
+import { execFileSync as execFileSync2 } from "child_process";
 import { createHash as createHash2 } from "crypto";
 import { existsSync as existsSync7, readFileSync as readFileSync6 } from "fs";
 import { dirname as dirname5, join as join6 } from "path";
@@ -900,17 +1032,17 @@ function safe(f) {
     return null;
   }
 }
-function git(cwd, args) {
+function git2(cwd, args) {
   const env = { ...process.env };
   for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[k];
-  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1e4 }).trim();
+  return execFileSync2("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1e4 }).trim();
 }
 function gitState(app) {
   const cwd = app.root;
   try {
-    const commit = git(cwd, ["rev-parse", "HEAD"]);
+    const commit = git2(cwd, ["rev-parse", "HEAD"]);
     if (!/^[0-9a-f]{40,64}$/.test(commit)) return { commit: null, dirty: null };
-    git(cwd, ["ls-files", "--error-unmatch", "--", app.path(app.config.registry)]);
+    git2(cwd, ["ls-files", "--error-unmatch", "--", app.path(app.config.registry)]);
     let dirty = null;
     try {
       const g = app.config.generated ?? {};
@@ -920,7 +1052,7 @@ function gitState(app) {
         for (const p of [n.dir, n.iosInfoPlist, n.iosProject, n.androidRes]) if (p) paths.push(app.path(p));
       }
       if (app.config.reviewLock) paths.push(app.path(app.config.reviewLock));
-      dirty = git(cwd, ["status", "--porcelain", "--", ...new Set(paths)]) !== "";
+      dirty = git2(cwd, ["status", "--porcelain", "--", ...new Set(paths)]) !== "";
     } catch {
       dirty = null;
     }
@@ -947,22 +1079,22 @@ function checkReport(app, opts = {}) {
   const { errors, notes } = runCheck(app, { release });
   const reg = app.registry.locales;
   const tags = (f) => reg.filter(f).map((l) => l.tag);
-  const git2 = gitState(app);
+  const git3 = gitState(app);
   const version = versionOrNull();
   const duplicates = sourceDuplicates(app);
   const coverage = localeCoverage(app, { releaseErrors: release ? errors : void 0, duplicates });
   const limitations = [RUNTIME_NOTE];
   if (version === null) limitations.push("the installed package has no package.json: version unknown");
-  if (git2.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
-  else if (git2.dirty) limitations.push("uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly");
-  else if (git2.dirty === null) limitations.push("could not tell whether the checkout has uncommitted changes");
+  if (git3.commit === null) limitations.push("not a git checkout holding the registry (or git unavailable): no commit recorded");
+  else if (git3.dirty) limitations.push("uncommitted changes in the app, registry, catalogs or generated files: the report does not describe targetCommit exactly");
+  else if (git3.dirty === null) limitations.push("could not tell whether the checkout has uncommitted changes");
   return finish(
     {
       schemaVersion: CHECK_REPORT_SCHEMA_VERSION,
       kind: "universal-i18n.check",
       producer: { toolId: "universal-i18n", version: version ?? "unknown" },
-      targetCommit: git2.commit,
-      worktreeDirty: git2.dirty,
+      targetCommit: git3.commit,
+      worktreeDirty: git3.dirty,
       mode: "actual",
       release,
       status: errors.length ? "fail" : "pass",
@@ -1056,7 +1188,7 @@ function formatLocaleDetail(app, tag) {
 // packages/node/src/cli.ts
 import { existsSync as existsSync8, mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "fs";
 import { dirname as dirname6, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
@@ -1069,6 +1201,11 @@ function main(argv, cwd = process.cwd()) {
     }
   }
   const relativeTo = (m) => m.split(`${resolve2(cwd)}/`).join("");
+  const usage = (m) => {
+    console.error(`universal-i18n ${m}`);
+    console.error(USAGE);
+    return 2;
+  };
   const opt = (name) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : void 0;
@@ -1112,6 +1249,34 @@ function main(argv, cwd = process.cwd()) {
   }
   if (cmd === "audit") return printAudit(auditApp(app), rest);
   if (cmd === "review") return review(app, rest);
+  if (cmd === "delta") {
+    const args = rest.filter((a, i) => a !== "--config" && rest[i - 1] !== "--config");
+    let since;
+    let asJson = false;
+    const tags = [];
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === "--json") asJson = true;
+      else if (a === "--since") {
+        since = args[++i];
+        if (!since || since.startsWith("--")) since = void 0;
+        if (since === void 0) return usage("delta: --since needs a git ref (a commit, branch or tag)");
+      } else if (a.startsWith("--")) return usage(`delta: unknown option ${a}`);
+      else tags.push(a);
+    }
+    if (!since) return usage("delta: --since <git-ref> is required");
+    if (tags.length > 1) return usage("delta: one language at most");
+    if (tags[0] && (!app.registry.entry(tags[0]) || tags[0] === app.rawRegistry.keySource)) return usage(`delta: ${tags[0]} is not a translated language in the registry`);
+    try {
+      const d = sourceDelta(app, since);
+      if (tags[0]) d.languages = d.languages.filter((l) => l.tag === tags[0]);
+      console.log(asJson ? JSON.stringify(d, null, 2) : formatDelta(d));
+      return 0;
+    } catch (e) {
+      console.error(`universal-i18n ${e instanceof DeltaSetupError ? "delta" : ""}: ${relativeTo(e.message)}`.replace(" :", ":"));
+      return 2;
+    }
+  }
   if (cmd === "report") {
     const args = rest.filter((a, i) => a !== "--config" && rest[i - 1] !== "--config");
     const unknown = args.filter((a) => a.startsWith("--") && a !== "--release");
@@ -1273,6 +1438,10 @@ export {
   auditSources,
   formatAudit,
   initApp,
+  DELTA_SCHEMA_VERSION,
+  DeltaSetupError,
+  sourceDelta,
+  formatDelta,
   CHECK_REPORT_SCHEMA_VERSION,
   toolVersion,
   sourceDuplicates,

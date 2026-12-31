@@ -2,6 +2,8 @@
 import {
   CHECK_REPORT_SCHEMA_VERSION,
   CONFIG_FILE,
+  DELTA_SCHEMA_VERSION,
+  DeltaSetupError,
   ReviewSetupError,
   androidValuesDirs,
   approveReview,
@@ -12,6 +14,7 @@ import {
   checkReport,
   checkReviewLock,
   formatAudit,
+  formatDelta,
   formatLocaleDetail,
   formatLocaleReport,
   generatedFiles,
@@ -28,13 +31,14 @@ import {
   renderSupportedLocales,
   reviewState,
   runCheck,
+  sourceDelta,
   sourceDuplicates,
   stripComments,
   supportedLocales,
   toolVersion,
   translationQuality,
   validateOptions
-} from "./chunk-MDGFV2Y6.js";
+} from "./chunk-IWBC4HW6.js";
 import "./chunk-E7VWDR3X.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -60,6 +64,8 @@ function fsPackFiles(dir) {
 export {
   CHECK_REPORT_SCHEMA_VERSION,
   CONFIG_FILE,
+  DELTA_SCHEMA_VERSION,
+  DeltaSetupError,
   ReviewSetupError,
   androidValuesDirs,
   approveReview,
@@ -70,6 +76,7 @@ export {
   checkReport,
   checkReviewLock,
   formatAudit,
+  formatDelta,
   formatLocaleDetail,
   formatLocaleReport,
   fsPackFiles,
@@ -87,6 +94,7 @@ export {
   renderSupportedLocales,
   reviewState,
   runCheck,
+  sourceDelta,
   sourceDuplicates,
   stripComments,
   supportedLocales,
