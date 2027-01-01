@@ -20,7 +20,7 @@
  * `auditSources` needs no config, so an app can be checked before it has any i18n files: then there
  * are no catalog keys (no `unused-key`) and no registry (no `rtl-css`).
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { flattenTree, PLURAL_SUFFIX } from '@universal-i18n/core';
 import type { AppConfig, LoadedApp } from './config';
@@ -99,7 +99,15 @@ function walk(dir: string, exts: string[], out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
-    if (statSync(p).isDirectory()) {
+    // A broken link (Capacitor's ios/App/CapApp-SPM/symlinks) or an unreadable entry is skipped; linked folders are not followed (loops).
+    let st;
+    try {
+      st = lstatSync(p).isSymbolicLink() ? statSync(p) : lstatSync(p);
+      if (st.isDirectory() && lstatSync(p).isSymbolicLink()) continue;
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
       if (f !== 'node_modules' && !f.startsWith('.')) walk(p, exts, out);
     } else if (exts.some((e) => f.endsWith(e)) && !/\.(test|spec)\.[cm]?[tj]sx?$/.test(f) && !f.endsWith('.d.ts')) out.push(p);
   }
@@ -259,7 +267,7 @@ export function auditSources(input: AuditInput): AuditResult {
   const quoted = (k: string) => ["'", '"', '`'].some((q) => corpus.includes(`${q}${k}${q}`));
   for (const { ns, key } of keys) {
     const maybe = dynamicPrefixes.some((p) => p && (key.startsWith(p) || `${ns}:${key}`.startsWith(p)));
-    if (!quoted(key) && !quoted(`${ns}:${key}`) && !maybe) findings.push({ kind: 'unused-key', file: '', line: 0, text: `${ns}:${key}` });
+    if (!quoted(key) && !quoted(`${ns}:${key}`) && !maybe) findings.push({ kind: 'unused-key', file: '', line: 0, text: ns ? `${ns}:${key}` : key });
   }
 
   findings.sort((a, b) => {

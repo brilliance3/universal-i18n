@@ -7,6 +7,7 @@ import {
   LAYOUT_RULES,
   RenderEvidenceError,
   ReviewSetupError,
+  SCAN_REPORT_SCHEMA_VERSION,
   STORE_FIELDS,
   STORE_LOCALES,
   androidValuesDirs,
@@ -23,8 +24,10 @@ import {
   formatDelta,
   formatLocaleDetail,
   formatLocaleReport,
+  formatScan,
   generatedFiles,
   initApp,
+  languageTag,
   loadApp,
   localeCoverage,
   main,
@@ -41,6 +44,7 @@ import {
   renderSupportedLocales,
   reviewState,
   runCheck,
+  scanApp,
   sourceDelta,
   sourceDuplicates,
   storeBrief,
@@ -50,7 +54,7 @@ import {
   toolVersion,
   translationQuality,
   validateOptions
-} from "./chunk-662PETBK.js";
+} from "./chunk-U6ZAYJXJ.js";
 import "./chunk-CHFE3JHB.js";
 
 // packages/node/src/fs-pack-files.ts
@@ -81,6 +85,7 @@ export {
   LAYOUT_RULES,
   RenderEvidenceError,
   ReviewSetupError,
+  SCAN_REPORT_SCHEMA_VERSION,
   STORE_FIELDS,
   STORE_LOCALES,
   androidValuesDirs,
@@ -97,9 +102,11 @@ export {
   formatDelta,
   formatLocaleDetail,
   formatLocaleReport,
+  formatScan,
   fsPackFiles,
   generatedFiles,
   initApp,
+  languageTag,
   loadApp,
   localeCoverage,
   main,
@@ -116,6 +123,7 @@ export {
   renderSupportedLocales,
   reviewState,
   runCheck,
+  scanApp,
   sourceDelta,
   sourceDuplicates,
   storeBrief,

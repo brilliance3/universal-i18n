@@ -2,6 +2,19 @@
 
 Apps pin an exact tag (`github:brilliance3/universal-i18n#vX.Y.Z`). Bump each app's pin in its own PR.
 
+## 0.5.0 — 2027-01-01 (tag pending owner approval)
+
+Added:
+
+- `universal-i18n scan [--json] [--dir <catalogs>] [--source <lang>] [--src <dir>]...`: a read-only localization audit for an app without `universal-i18n.config.json`. Finds the translation files (`<lang>.json`, `<lang>/<ns>.json`, `<ns>.<lang>.json`, sibling folders in parts), guesses the base language with its evidence, and reports per language missing keys, completion (`null` when the base has no keys, never 100% by default), placeholder, plural, empty, extra and foreign-script errors (the rules of `check`), broken text, text identical to the base, long translations (screen-check candidates), plural style and candidates, right-to-left readiness, and through the `audit` rules hard-coded text, dynamic and unused keys. Every guess has a confidence (`high`/`medium`/`low`) and the report lists its limitations. Writes nothing. JSON: [`schemas/scan-report.schema.json`](schemas/scan-report.schema.json) (`kind: "universal-i18n.scan"`, `schemaVersion: "1.0"`, `mode: "zero-config"`, `readOnly: true`); `coverage[]`, `errors[]` and `audit` have the shapes of `check --json` and `audit --json`. Exit 0 pass, 1 errors in shipped languages, 2 nothing to compare (status `unknown`).
+- Node API: `scanApp`, `formatScan`, `languageTag`, `SCAN_REPORT_SCHEMA_VERSION` and their types.
+
+Fixed: `audit` skips a broken symbolic link (such as Capacitor's `ios/App/CapApp-SPM/symlinks`) instead of stopping with ENOENT, and does not follow linked folders.
+
+Unchanged: `check`, `check --json` (schema 1.1), `audit`, `audit --json`, exit codes. An `unused-key` finding for a catalog without namespaces (only possible through the Node API or `scan`) reads `key` instead of `:key`.
+
+Compared on three real apps (read-only; numbers in [`docs/BADS_HANDOFF.md`](docs/BADS_HANDOFF.md)): per-language keys and translated counts equal those of `check` with a config on two apps and of the app's own checker on the third.
+
 ## 0.4.0 — 2026-12-31 (tag pending owner approval)
 
 Added:

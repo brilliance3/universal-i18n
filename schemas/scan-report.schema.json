@@ -1,0 +1,602 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/brilliance3/universal-i18n/schemas/scan-report.schema.json",
+  "title": "universal-i18n scan report",
+  "description": "`universal-i18n scan --json`: a read-only localization audit of an app without universal-i18n.config.json. Catalogs, base language and every guess carry a confidence and the evidence behind it. `coverage`, `errors` and `audit` use the same shapes as `check --json` and `audit --json`. Exit 0 pass, 1 problems in shipped languages, 2 nothing found to compare (status unknown).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "producer",
+    "mode",
+    "readOnly",
+    "targetCommit",
+    "status",
+    "errors",
+    "catalogs",
+    "baseLanguage",
+    "interpolation",
+    "plurals",
+    "coverage",
+    "findings",
+    "audit",
+    "rtl",
+    "otherResources",
+    "thresholds",
+    "limitations",
+    "generatedAt",
+    "contentDigest"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "universal-i18n.scan"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "toolId",
+        "version"
+      ],
+      "properties": {
+        "toolId": {
+          "const": "universal-i18n"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "mode": {
+      "const": "zero-config"
+    },
+    "readOnly": {
+      "const": true
+    },
+    "targetCommit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "pass",
+        "fail",
+        "unknown"
+      ]
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "catalogs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dir",
+          "parts",
+          "layout",
+          "languages",
+          "namespaces",
+          "keys",
+          "confidence",
+          "evidence",
+          "analysed"
+        ],
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "layout": {
+            "enum": [
+              "file-per-language",
+              "folders",
+              "flat"
+            ]
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "namespaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "keys": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "analysed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "baseLanguage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "confidence",
+        "evidence",
+        "alternatives"
+      ],
+      "properties": {
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "interpolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style",
+        "icu",
+        "confidence"
+      ],
+      "properties": {
+        "style": {
+          "enum": [
+            "single",
+            "double"
+          ]
+        },
+        "icu": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      }
+    },
+    "plurals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style",
+        "keys",
+        "candidates"
+      ],
+      "properties": {
+        "style": {
+          "enum": [
+            "suffix",
+            "icu",
+            "mixed",
+            "none"
+          ]
+        },
+        "keys": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "candidates": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tag",
+          "part",
+          "direction",
+          "status",
+          "shipped",
+          "reviewStatus",
+          "files",
+          "keys",
+          "translated",
+          "missing",
+          "completion",
+          "problems",
+          "broken",
+          "sameAsBase",
+          "longer",
+          "criticalMissing"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direction": {
+            "enum": [
+              "ltr",
+              "rtl"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "shipped": {
+            "type": "boolean"
+          },
+          "reviewStatus": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "keys": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "translated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completion": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Percent of the base keys present. null when the base has no keys: never 100 by default."
+          },
+          "problems": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "broken": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sameAsBase": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "longer": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "criticalMissing": {
+            "type": "null",
+            "description": "Critical namespaces are unknown without a config."
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "locale",
+          "file",
+          "key",
+          "message",
+          "severity",
+          "confidence"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "missing",
+              "empty",
+              "extra-key",
+              "placeholder",
+              "plural",
+              "script",
+              "broken-text",
+              "long-text",
+              "plural-candidate"
+            ]
+          },
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          }
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findings",
+        "files",
+        "blocking",
+        "sources",
+        "unusedConfidence",
+        "dataText"
+      ],
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "file",
+              "line",
+              "text"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "hardcoded",
+                  "dynamic-key",
+                  "unused-key",
+                  "rtl-css",
+                  "locale-format"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string"
+              },
+              "suggest": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocking": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unusedConfidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "dataText": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "files",
+            "confidence"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "file",
+                  "count"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "confidence": {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "rtl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "languages",
+        "handlesDirection",
+        "evidence",
+        "physicalCss",
+        "confidence"
+      ],
+      "properties": {
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "handlesDirection": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "physicalCss": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      }
+    },
+    "otherResources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "longText"
+      ],
+      "properties": {
+        "longText": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ratio",
+            "minExtra"
+          ],
+          "properties": {
+            "ratio": {
+              "type": "number"
+            },
+            "minExtra": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "contentDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}
