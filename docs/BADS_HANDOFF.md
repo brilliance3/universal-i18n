@@ -1,274 +1,204 @@
-# BADS Orchestrator 연동 인계서 — universal-i18n 0.4.0
+# BADS Orchestrator 연동 인계서 — universal-i18n 0.5.0
 
-이 문서는 BADS Orchestrator(이하 BO)가 universal-i18n의 새 버전을 잠그고 사용할 때 읽는 인계서입니다. 2026-12-31 기준입니다.
-**확인함** = 이 세션에서 명령을 실제로 실행해 결과를 봄. **확인 못 함** = 실행하지 않았거나 실행할 수 없었음.
+BADS Orchestrator(이하 BO)가 universal-i18n의 새 버전을 잠그고 사용할 때 읽는 문서입니다. 2027-01-01 기준입니다.
 
-기계가 읽는 요약(아래 각 절과 같은 내용):
+용어:
+- **실제 실행**: 이 세션에서 명령을 실행하고 결과를 확인함.
+- **모의 실행**: 실제 앱 대신 임시 복사본이나 만든 설정으로 실행함. 어떤 점이 실제와 다른지 함께 적습니다.
+- **미검증**: 실행하지 않았거나 실행할 수 없었음. 성공으로 세지 않습니다.
+
+기계가 읽는 블록입니다. 이 문서의 json 블록은 이것 하나입니다. 값은 `commit`에서 참입니다.
 
 ```json
-{
-  "kind": "universal-i18n.bads-handoff",
-  "handoffVersion": "1.0",
-  "tool": "universal-i18n",
-  "version": "0.4.0",
-  "released": true,
-  "tag": "v0.4.0",
-  "tagCommit": "d8bf7492816e631cfacea6efa531f293539712eb",
-  "release": "https://github.com/brilliance3/universal-i18n/releases/tag/v0.4.0",
-  "repository": "https://github.com/brilliance3/universal-i18n",
-  "branch": "claude/elegant-brahmagupta-rq3g9z",
-  "pullRequest": "https://github.com/brilliance3/universal-i18n/pull/13",
-  "codeCommit": "d8bf7492816e631cfacea6efa531f293539712eb",
-  "entry": "dist/cli.js",
-  "entrySha256": "85a752eb4ad0e89e304c90f8a71f2cd3013cd34451c2faaf21e263adf02c5659",
-  "schemas": { "report": "schemas/check-report.schema.json" },
-  "schemaVersion": "1.1",
-  "previousLock": { "version": "0.3.0", "commit": "2a12752a016ce9a7a35ec36a26c4b1350490ee8b", "schemaVersion": "1.0" },
-  "allowedCommands": ["check", "audit"],
-  "checkCommand": ["check", "--json", "--config", "universal-i18n.config.json"],
-  "checkExitCodes": { "0": "pass", "1": "fail", "2": "config error (status: error)" }
-}
+{"kind": "bads.tool-handoff", "schemaVersion": "1.0", "id": "universal-i18n", "version": "0.5.0", "commit": "86cfffb09dcb92bf0aa02b66aa2c72fa9e23ca27", "tag": null, "entry": "dist/cli.js", "entrySha256": "eaceb62236e36af59699499b6cb6e7060bdccdd5dd9808b5f41b032b7ff80672", "schemas": {"report": "schemas/check-report.schema.json", "scan": "schemas/scan-report.schema.json"}, "allowedCommands": ["check", "audit", "scan"], "breakingChanges": []}
 ```
 
-`entrySha256`는 `dist/cli.js`의 내용 해시라 병합 방식(squash 등)과 무관하게 같습니다. `commit`은 병합 후 태그 `v0.4.0`이 가리키는 커밋으로 다시 읽어야 합니다(8절).
+- `tag`는 `null`입니다. `v0.5.0` 태그와 릴리스는 소유자가 승인한 뒤 만듭니다.
+- `commit`은 코드와 `dist/`를 담은 커밋입니다. 이 문서는 그 뒤의 문서 전용 커밋에서 바뀝니다.
+- **squash 병합하면 `commit`이 `main`의 이력에 남지 않습니다.** 그러면 병합 후 이 값을 병합 커밋으로 바꿔야 합니다(`entrySha256`는 내용 해시라 그대로입니다). 병합 커밋 방식으로 합치면 그대로 맞습니다.
+- `allowedCommands`의 `scan`은 제안입니다. BO 잠금에는 아직 없습니다(4절).
 
-## 1. 최종 버전
+## 1. 버전과 커밋
 
-- **0.4.0** (출시됨). 태그 `v0.4.0` → `d8bf749`, [GitHub 릴리스](https://github.com/brilliance3/universal-i18n/releases/tag/v0.4.0)가 최신(latest) 릴리스입니다.
-- 현재 BO가 잠근 버전은 **0.3.0** / `2a12752`이고, 출시된 최신 태그도 `v0.3.0`입니다.
-- 태그와 릴리스는 소유자가 만들었습니다(2026-12-31).
-
-## 2. 저장소와 작업 브랜치
-
-- 저장소: `brilliance3/universal-i18n`(공개)
-- 통합 브랜치(PR 대상): `claude/elegant-brahmagupta-rq3g9z`. 아래 기능 브랜치를 순서대로 쌓은 결과이며, 이 브랜치 하나로 PR을 엽니다.
-  - `claude/release-ready-report`: 출시 가능 언어, check --json 1.1, `report`
-  - `claude/source-delta`: `delta --since`
-  - `claude/locale-settings`: UI·콘텐츠 언어와 지역 분리
-  - `claude/format-render`: `check --render`, `pseudo`, `locale-format` audit
-  - `claude/store-listing`: 스토어 현지화 자료
-- 같은 기능 브랜치를 따로 PR로 올리지 않습니다(중복 방지).
-
-## 3. 최종 commit SHA
-
-| 무엇 | SHA |
+| 항목 | 값 |
 |---|---|
-| `main`의 병합 커밋 = 태그 `v0.4.0` | `d8bf7492816e631cfacea6efa531f293539712eb` |
-| PR 브랜치의 코드 최종(squash 전) | `e8ec6d5` |
-| 이 인계서의 출시 후 갱신 | 문서만 바꾸는 후속 커밋. 태그 이후이므로 잠금에는 쓰지 않습니다. |
-| `dist/cli.js` | 태그와 PR 브랜치 모두 `entrySha256` `85a752eb…`로 같음(확인함) |
+| 새 버전 | **0.5.0** (미출시, 태그 대기) |
+| 코드 커밋 | `86cfffb09dcb92bf0aa02b66aa2c72fa9e23ca27` |
+| 기반 | `main` `f642cb5` (0.4.0 태그 `d8bf749` 이후 문서만 바뀜) |
+| 작업 브랜치 | `claude/elegant-brahmagupta-rq3g9z`(세션 브랜치, 병합된 0.4.0 문서 PR 이후 `main`에서 다시 시작) |
+| `dist/cli.js` SHA-256 | `eaceb62236e36af59699499b6cb6e7060bdccdd5dd9808b5f41b032b7ff80672` |
+| 현재 출시 버전 | 0.4.0 (`v0.4.0` → `d8bf7492816e631cfacea6efa531f293539712eb`, 최신 릴리스) |
+| BO가 잠근 버전 | 0.4.0 `d8bf749`, schemaVersion 1.1, allowedCommands `check`·`audit` (BO PR #12 병합, `3eddfb7`) |
 
-## 4. PR과 병합 상태
+## 2. BO 후속 과제 지시서 대조
 
-- universal-i18n: [brilliance3/universal-i18n#13](https://github.com/brilliance3/universal-i18n/pull/13) (`claude/elegant-brahmagupta-rq3g9z` → `main`) **squash 병합됨**(`d8bf749`), 병합 후 `main` CI 통과.
-- BO PR #4 (`claude/lock-universal-i18n-0.3.0`, 0.3.0 잠금): 열림, **병합 안 됨**.
-  - GitHub CI는 Actions 예산 제한으로 실행되지 않았습니다(“The job was not started because an Actions budget…”).
-  - 2026-12-31 기준 BO 기본 브랜치 `51a09b0`(#5 병합 후)와 충돌 없이 병합됨을 로컬에서 확인했습니다.
-- BO의 i18n 어댑터 변경(7절)은 **BO 저장소에 커밋하지 않았습니다**(다른 레포 수정 금지 지시). 변경 내용과 검증 결과만 이 문서에 있습니다.
+BO 기본 브랜치 `a26da65`의 `docs/followups/universal-i18n.md` 기준입니다.
 
-## 5. 0.3.0 대비 변경사항
-
-모두 추가입니다. 새 옵션이나 새 설정 키를 쓰지 않으면 기존 동작은 바뀌지 않습니다.
-
-| 기능 | 명령 / API | 비고 |
+| 지시서 항목 | 상태 | 근거 |
 |---|---|---|
-| 등록 ≠ 출시 ≠ 출시 가능 구분 | `check --json` schema **1.1**: `locales.releaseReady`; 언어별 `releaseReady`, `releaseBlockers` | 차단 사유: `not-active`, `unreviewed`(machine/draft), `missing-keys`, `critical-missing`, `broken-text`, `review-outdated`, `catalog-files`, `release-check-failed` |
-| 사람이 판단할 번역 품질 | `sameAsSource`, `inconsistent`, `sourceDuplicates` | 실패로 치지 않는 개수. 같은 키의 복수형은 한 키로 봄 |
-| 언어별 완성도 표 | `report [--release] [<lang>]` | 항상 exit 0. 게이트는 `check` |
-| 바뀐 원문만 번역 | `delta --since <ref> [--json] [<lang>]`, `schemas/delta.schema.json` | 키별 `translate` / `review`, 번역할 원문 글자 수 대 전체 재번역 |
-| UI·기기·콘텐츠 언어·지역 분리 | `resolveLocaleSettings`, `formattingLocale`, `regionOf`, `normalizeRegion`, `readDeviceRegion`(expo), `browserRegion`(react) | 영어 UI + 한국 지역 → `en-KR`. 통화는 지역에서 유추하지 않음 |
-| 실제 화면 렌더링 연동 | `check --render <bds render --json 출력>` | 활성 언어의 잘린 글자·가로 스크롤·로드 실패·페이지 오류만 check 오류. `runtime.screens` = `pass`/`fail`, `runtime.render`에 SHA-256 |
-| 의사 로케일 | `pseudo --out <dir> [--rtl]` | `en-XA`, `ar-XB`. 카탈로그 폴더 밖에만 씀 |
-| 날짜·숫자·통화 표시 검사 | `audit` 종류 `locale-format` | 막지 않음(`blocking` 불변) |
-| 스토어 현지화 자료 | 설정 `storeListing`; `store export --out`, `store brief [--json]` | App Store/Google Play 글자 수 제한, 39개 언어 스토어 코드, fastlane 형식 |
-| 수정 | 일반 `check`가 JSON이 아닌 카탈로그에서 스택 트레이스 대신 파일 이름과 exit 2 | `pseudoLocalize`가 `{{v, format}}`, `$t()`, 태그를 보존 |
+| 1. `universal-i18n.config.json`이 없는 앱을 위한 읽기 전용 검사 | **이 PR에서 해결** | `scan`. Diceblio의 `packages/i18n/src/locales/*.json`을 설정 없이 찾아 누락 키를 보고합니다(5절) |
+| 공통: 첫 json 블록을 `bads.tool-handoff` 형식으로 | **이 PR에서 해결** | 위 블록. 이 문서의 json 블록은 하나뿐이라 이전 버전의 값이 남아 "do not match"가 되지 않습니다 |
+| 완료 조건: `updates.mjs analyze universal-i18n`에서 "do not match" 0 | 5절 결과 참고 | 읽기 전용 임시 BO 복사본에서 실행 |
 
-자세한 내용은 [CHANGELOG](../CHANGELOG.md) 0.4.0에 있습니다.
+## 3. 0.4.0 대비 변경사항
 
-## 6. 실제 테스트 결과와 미검증 항목
+모두 추가입니다. `check`, `check --json`(schema 1.1), `audit`, `audit --json`, 종료 코드는 그대로입니다.
 
-### universal-i18n (확인함)
+### `universal-i18n scan` (설정 없는 읽기 전용 감사)
+
+```bash
+npx universal-i18n scan [--json] [--dir <카탈로그 폴더>] [--source <언어>] [--src <소스 폴더>]...
+```
+
+| 요구사항 | 구현 |
+|---|---|
+| 번역 파일 자동 탐지 | 언어 태그 이름으로 찾습니다: `<dir>/<lang>.json`, `<dir>/<lang>/<ns>.json`, `<dir>/<ns>.<lang>.json`. 형제 폴더(`bundled/` + `remote/`)는 한 카탈로그의 부분으로 묶습니다. `node_modules`, 빌드, 네이티브 프로젝트, 테스트, 숨은 폴더, 심볼릭 링크 폴더는 건너뜁니다. 언어 태그 판정은 `Intl.DisplayNames`로 합니다(`ui`, `common`은 언어가 아님) |
+| 기준 언어 추정과 근거 | 점수와 근거 문장: 옆의 `registry.json` `keySource`(+3), 정적 import된 카탈로그(+2), 코드의 `fallbackLng`·`defaultLocale`(+2), 키가 한 언어의 문장(+2), 가장 많은 키(+1). `--source`가 있으면 그것으로 정합니다 |
+| 신뢰도 표시 | 카탈로그·기준 언어·placeholder 형식·미사용 키·RTL에 `high`/`medium`/`low`. 기준 언어가 근거 없이 정해지면 `low`이고 그 사실을 적습니다 |
+| 언어별 누락 | `check`와 같은 규칙(`analyzeNamespace`)으로 키, 번역, 누락을 셉니다 |
+| 완료율을 임의로 100%로 하지 않음 | 기준 언어에 키가 없으면 `completion: null`입니다. 빈 번역 파일은 0%입니다 |
+| 사용되지 않는 키 | `audit` 규칙. 동적 키가 있으면 신뢰도 `low` |
+| 하드코딩 문자열 | `audit` 규칙. JSX를 그리지 않고 `t()`도 부르지 않는 파일의 기준 언어 문자열은 "데이터"로 따로 셉니다(`audit.dataText`) |
+| 깨진 문자 | U+FFFD, UTF-8을 Latin-1로 읽은 흔적(예: `Ã©`, `â€`), 제어 문자, 깨진 서로게이트, 본문 속 BOM, 원문에 없는 `???` |
+| 변수 치환 오류 | `check`와 같은 placeholder 비교. `{x}`/`{{x}}` 형식은 기준 언어에서 추정합니다 |
+| 복수형 처리 | i18next 접미사(`_one`…)와 ICU `{n, plural, …}`를 구분합니다. 언어가 요구하는 범주가 없으면 보고합니다. 숫자 변수가 있는데 복수형이 없는 문장은 `low` 후보입니다 |
+| 긴 번역의 화면 영향 후보 | 표시 폭(CJK는 2칸)이 기준보다 40% 이상, 6칸 이상 넓으면 후보입니다. 실패가 아니라 화면 확인 대상입니다. 기준값은 `thresholds.longText`에 기록합니다 |
+| RTL 대응 여부 | 발견한 RTL 언어, 방향을 설정하는 코드(`dir=`, `document.dir`, `I18nManager` 등)의 위치, 물리 CSS 방향 수 |
+| 원본 앱 파일을 수정하지 않음 | 파일을 읽기만 하고 `git rev-parse HEAD`만 실행합니다. 테스트가 실행 전후 모든 파일의 SHA-256과 수정 시각을 비교합니다 |
+
+종료 코드: 0 통과, 1 출시 언어에 오류, 2 비교할 카탈로그 없음(`status: "unknown"`). `registry.json`이 옆에 있으면 그 파일의 active·bundled 언어만 출시 언어입니다. 없으면 찾은 모든 언어를 출시 언어로 보고, 그 사실을 `limitations`에 적습니다.
+
+JSON: [`schemas/scan-report.schema.json`](../schemas/scan-report.schema.json) — `kind: "universal-i18n.scan"`, `schemaVersion: "1.0"`, `mode: "zero-config"`, `readOnly: true`.
+
+BO 호환을 위해 `check --json`·`audit --json`과 같은 모양을 씁니다.
+- `coverage[]`: `tag`, `shipped`, `status`, `reviewStatus`, `keys`, `translated`, `missing`, `problems`, `criticalMissing`. 설정이 없으면 중요 namespace를 모르므로 `criticalMissing`은 항상 `null`입니다.
+- `errors[]`: `check`와 같은 문자열(`de: missing key shop.buy`, `ar/ui: missing plural apples_zero`)입니다. 출시 언어의 것만 들어갑니다.
+- `audit`: `findings`, `files`, `blocking`(`audit --json`과 같음), 그리고 `sources`, `unusedConfidence`, `dataText`.
+- `targetCommit`, `contentDigest`(`check --json`과 같은 방식), `limitations`.
+
+### 그 밖
+
+- `audit`: 깨진 심볼릭 링크(Capacitor의 `ios/App/CapApp-SPM/symlinks`)에서 ENOENT로 멈추지 않고 건너뜁니다. 링크된 폴더는 따라가지 않습니다. Diceblio 실행 중 발견했습니다.
+- Node API 추가: `scanApp`, `formatScan`, `languageTag`, `SCAN_REPORT_SCHEMA_VERSION`.
+- `check:consumer`가 설치된 패키지로 `scan --json`도 실행합니다.
+
+## 4. Orchestrator 연동 변경사항
+
+BO 저장소는 고치지 않았습니다(다른 레포 수정 금지). 0.5.0을 잠글 때 BO에서 별도 PR로 할 일입니다.
+
+1. **잠금**(`scripts/lock.mjs`로 생성):
+   - `version` 0.5.0, `commit`은 `v0.5.0` 태그가 가리키는 커밋, `entrySha256`는 위 값.
+   - `schemas`에 `scan: schemas/scan-report.schema.json` 추가.
+   - `schemaVersion`(check 보고서)은 **1.1 그대로**입니다. `scan` 보고서는 자체 `schemaVersion: "1.0"`입니다.
+   - `capabilities`에 `scan-json` 추가, `allowedCommands`에 `scan` 추가.
+2. **어댑터**(`packages/adapters/src/native.ts`의 `i18n`):
+   - 앱에 `universal-i18n.config.json`이 있으면 지금처럼 `check --json`과 `audit --json`을 씁니다. 바꿀 것 없음.
+   - 없으면 지금은 `check`가 exit 2(`status: "error"`, "config not found")라서 `blocked`로 끝납니다. 이때 `scan --json`을 실행합니다.
+     - 잠근 커밋의 `scan` schema로 검증합니다. `kind === "universal-i18n.scan"`, `readOnly === true`, `status`와 종료 코드가 일치(`pass`↔0, `fail`↔1, `unknown`↔2)해야 합니다.
+     - `status === "fail"`이면 차단 finding을 만들고, `coverage[]`로 언어별 finding을 만듭니다. `check --json`과 같은 필드라 기존 코드를 그대로 쓸 수 있습니다.
+     - `status === "unknown"`(카탈로그 없음)은 통과가 아니라 `unknown`입니다.
+     - `baseLanguage.confidence`와 `catalogs[].confidence`가 `low`이면 결과를 "확인 필요"로 표시합니다. 기준 언어를 사람이 정하면 `--source`로 다시 실행합니다.
+     - `audit` 부분은 `audit --json`과 같게 읽습니다.
+   - `scan`의 결과는 설정이 있는 `check`보다 약한 증거입니다. 중요 namespace와 검토 상태를 모르기 때문입니다. 출시 판정(`releaseReady`)은 `scan`에 없습니다.
+3. **테스트**: 설정 없는 앱 픽스처로 `scan --json` 계약 테스트를 추가합니다(0·1·2 종료 코드, schema 검증, 실행 전후 파일 불변).
+4. **문서**: `docs/INTEGRATION.md`의 universal-i18n 행, 지시서 항목 1을 완료로 표시.
+
+## 5. 실제 테스트 결과
+
+### universal-i18n (실제 실행)
 
 | 검사 | 결과 |
 |---|---|
 | `pnpm typecheck` | 통과 |
-| `pnpm test` (vitest) | 189/189 통과 |
+| `pnpm test` (vitest) | **203/203 통과** (0.4.0의 189 + `scan` 14) |
 | `pnpm dist` → `pnpm check:dist` | `dist is up to date` |
-| `pnpm check:consumer` | npm·pnpm 설치 모두 `--version 0.4.0, check --json pass` |
-| 실제 앱 marblemaze(`400158d`) | 일반 `check` 통과, 출력의 `i18n check passed` 유지. `report`: 등록 16, 출시 16, 출시 가능 1(ko) |
-| BulLeo 카탈로그 복사본(39개 언어) | `check` 통과(0.51초). `report`: 등록 39, 출시 20, 출시 가능 1(ko). `check --release`는 draft 언어에 결제/법률 기능이 켜져 있어 실패(6건, 기존 규칙) |
-| design-system 실제 렌더링 | `bds render`(design-system 1.1.1, Chromium 159, Playwright)로 ko/en/de/ar/en-XA 렌더링. 독일어 구매 버튼의 잘린 글자(`render/text-clipped`)를 `check --render`가 `de:` 오류로 만들고, de만 출시 가능에서 빠짐. 이 보고서를 테스트 픽스처로 기록 |
-| 독립 검수 2회 | 1.1 보고서 결함 5건, delta·render·store 결함 6건을 받아 모두 회귀 테스트와 함께 수정 |
+| `pnpm check:consumer` | npm·pnpm 설치 모두 `--version 0.5.0, check --json pass, scan --json pass` |
+| `scan` schema | 세 실제 앱의 `scan --json` 출력이 `schemas/scan-report.schema.json`(ajv, strict)을 통과 |
 
-### BO 연동 (확인함, BO 저장소 밖의 임시 복사본에서)
+`scan` 테스트 14개가 다루는 것:
+- 세 가지 파일 배치, 부분 폴더(`bundled`+`remote`), 레지스트리가 있을 때와 없을 때
+- 기준 언어 근거와 신뢰도(정적 import, registry, 한국어 문장 키, `--source`, 근거 없음 → `low`)
+- 누락·placeholder·i18next 복수형·ICU 복수형·깨진 문자(진짜 악센트는 제외)·긴 번역·복수형 후보
+- 기준 언어에 키가 없으면 완료율 `null`, 카탈로그가 없으면 `unknown`/exit 2
+- RTL 코드 근거와 물리 CSS, 하드코딩 문자열과 데이터 파일 구분
+- 깨진 심볼릭 링크와 자기 자신을 가리키는 링크
+- 모든 테스트에서 실행 전후 파일 SHA-256·수정 시각 동일
 
-| 조합 | lint | typecheck | validate | bundle | contract | unit 등 | consumer |
+### 세 앱에서 설정 방식과 무설정 방식 비교
+
+세 앱 모두 읽기 전용으로 실행했습니다. 실행 전후 `git status`가 비어 있고, 추적·미추적 파일 전체의 내용 해시가 같았습니다. 이 공개 저장소에는 개수와 상태만 적습니다. 키, 문구, 코드는 적지 않습니다.
+
+| 앱 (커밋) | 설정 방식 | 무설정 `scan` | 일치 |
+|---|---|---|---|
+| Diceblio (`7f5bdbd`) | universal-i18n `check`: 설정 없음, **exit 2**(실제 실행). 앱 자체 검사기 `scripts/i18n-check.ts`(임시 복사본에 의존성 설치 후 실제 실행): "8 languages, 1442 keys each, all complete", 통과 | 한 파일에 한 언어, 8개 언어, 1442 키, 카탈로그 신뢰도 high. 기준 언어 en, 신뢰도 medium(근거: 정적 import). 8개 언어 100%, 오류 0, 통과(exit 0) | 언어 수·키 수·완료 **일치** |
+| Whyblio (`79fbdda`) | 앱의 설정으로 `check --json`(실제 실행): 통과, ko 619/619, en planned 0/619. `audit --json`: blocking 0 | 언어별 폴더, 2개 언어, 619 키, high. 기준 언어 ko, high(근거: registry, 생성 파일의 정적 import, 키 수). ko 100%, en 0%(planned, 출시 아님), 통과 | 언어별 키·번역·누락·출시 여부 **일치**. 하드코딩 0 = 설정 방식 blocking 0 |
+| BulLeo (`9242138`, origin/main의 `git archive`) | 모의 실행: 레지스트리와 `bundled`+`remote`를 한 `catalogs/`로 합친 임시 복사본에 설정을 만들어 `check --json` 실행. 통과, 39개 언어, 출시 20, 출시 가능 1(ko) | 폴더 부분 `bundled`+`remote`, 39개 언어, 2577 키, high. 기준 언어 en, high(근거: registry). 출시 20개 100%, 계획 19개 62.4%, 통과 | 39개 언어 모두 키·번역·누락·출시 여부 **일치** |
+
+무설정 방식에만 있는 정보(실제 실행):
+
+| 앱 | 하드코딩(막음) | 데이터로 분리 | 미사용 키(신뢰도) | 동적 키 | 긴 번역 후보 | 복수형 후보 | RTL |
 |---|---|---|---|---|---|---|---|
-| BO PR #4(`c8df0df`) + 어댑터 변경, 잠금 0.3.0 | 통과 | 통과 | 통과 | 최신 | 32/32 | 257/257 | 4/4 |
-| BO 최신 기본 브랜치 `51a09b0` + PR #4 + 어댑터 변경, 잠금 0.3.0 | 통과 | 통과 | 통과 | 최신 | 32/32 | 258/258 | 4/4 |
-| 위 + 잠금을 universal-i18n 0.4.0(`e8ec6d5`, schemaVersion 1.1)으로 | 통과 | 통과 | 통과 | 최신 | 32/32 | 258/258 | 4/4 |
+| Diceblio | 43 | 0 | 621 (low) | 46 | 518 | 147 | RTL 언어 없음, 물리 CSS 11 |
+| Whyblio | 0 | 5920 | 0 (low) | 90 | 0 | 0 | RTL 언어 없음 |
+| BulLeo | 29 | 0 | 69 (low) | 276 | 7093 | 64 | ar·fa·he·ur, 방향 설정 코드 있음, 물리 CSS 7 |
 
-contract 32개에는 다음이 포함됩니다.
-- 고정된 도구 해시 일치
-- 실제 도구로 앱 실행 두 종류
-- i18n 직접 호출: 언어별 finding, 요약, schema 검증
-- 업스트림 문제 탐침(`i18n-machine-cli`가 `fixed`)
+해석:
+- Diceblio의 하드코딩 43개 중 34개는 운영자용 관리 앱의 문자열입니다. 앱 자체 검사기는 게임 앱 폴더만 봅니다. 의도인지 사람이 판단해야 합니다.
+- Diceblio의 미사용 키 621개 대부분은 콘텐츠 id로 만드는 키입니다. 앱 자체 검사기는 이를 id 목록으로 확인합니다. `scan`은 그 목록을 모르므로 신뢰도가 `low`입니다. **이 수치로 키를 지우면 안 됩니다.**
+- Whyblio의 5920개는 학습 콘텐츠 데이터 파일의 한국어입니다. UI 문자열이 아니라서 하드코딩에서 뺐습니다.
+- 긴 번역 후보는 화면 확인 대상이지 오류가 아닙니다. 실제 화면은 실행하지 않았습니다.
+- 실행 시간: Diceblio 3.5초, Whyblio 0.4초, BulLeo 5.8초.
 
-### 미검증 (확인 못 함)
+개발 중 실제 앱에서 발견해 고친 것:
+- 체코어의 `íž`·`ší` 같은 정상 글자를 깨진 문자로 본 오탐. 규칙을 좁혔고, 정상 악센트는 제외하는 테스트를 추가했습니다.
+- 한 언어 파일만 있는 폴더, 비어 있는 영어 카탈로그(Whyblio)를 못 찾던 것.
+- 지역 변수 `t`를 쓰는 데이터 파일을 번역 호출로 본 것.
+- Capacitor의 깨진 심볼릭 링크에서 멈추던 것(`audit`도 같은 문제였음).
 
-- **GitHub Actions**: universal-i18n PR CI는 PR을 연 뒤 실행됩니다. BO CI는 Actions 예산 때문에 실행되지 않습니다.
-- **`test:links`(BO)**: `MEMORY_DIR`가 필요해 실행하지 않았습니다.
-- **실제 iOS/Android 기기·시뮬레이터**: 실행하지 않았습니다. `runtime.devices`는 항상 `not-run`입니다.
-- **App Store Connect / Google Play에 실제 업로드**: 하지 않았습니다.
-  - 글자 수 제한과 로케일 코드는 Apple 문서와 fastlane의 언어 목록을 근거로 넣었습니다.
-  - Google Play의 `ur` 코드는 fastlane supply 목록에 없어 확인하지 못했습니다.
-  - fastlane이 파일 끝 줄바꿈을 제거하는지도 확인하지 못했습니다.
-- **BO의 전체 앱 실행(`bads run`)이 0.4.0의 새 기능을 소비하는지**: contract의 실행 테스트가 0.4.0 잠금으로 통과했지만, 새 명령(`report`, `delta`, `store`, `--render`)은 BO가 아직 호출하지 않습니다.
+### BO `updates.mjs analyze` (실제 실행, 읽기 전용 임시 BO 복사본)
 
-## 7. Orchestrator에서 바꿔야 하는 연동 설정
+PR 브랜치를 올린 뒤 BO 기본 브랜치 `a26da65`의 `node scripts/updates.mjs analyze universal-i18n --ref <브랜치 커밋>`로 확인합니다. 결과는 PR 설명에 적습니다.
 
-BO 저장소에서 별도 PR로 합니다. 순서: PR #4(0.3.0 잠금) 병합 → 아래 어댑터 변경 PR → 0.4.0 잠금 PR(8절).
+### 미검증
 
-1. **`scripts/lock.mjs`의 universal-i18n 항목**
-   - `capabilities`를 `['check', 'check-json', 'audit']`로 바꿉니다.
-   - `schemas`를 `{ report: 'schemas/check-report.schema.json' }`로 바꿉니다.
-   - `schemaVersion`은 0.3.0이면 `'1.0'`, 0.4.0이면 `'1.1'`입니다.
-   - `allowedCommands`는 `['check', 'audit']` 그대로 둡니다.
-2. **`packages/adapters/src/native.ts`의 `i18n` 어댑터**
-   - check 단계를 `['check', '--json', '--config', 'universal-i18n.config.json']`, `json: true`, `expect: [0, 1]`로 바꿉니다.
-   - 결과 판정 규칙:
-     - stdout JSON을 `upstreamSchemaErrors(ctx, 'universal-i18n', 'report', json)`로 검증합니다(잠근 커밋의 schema). 오류가 있으면 `blocked`.
-     - `kind === 'universal-i18n.check'`, `schemaVersion`이 `1.`로 시작, `status`가 종료 코드와 일치(`pass`↔0, `fail`↔1)해야 합니다. 아니면 `blocked`.
-     - `status === 'fail'`이면 차단 finding 1개(`i18n-1`, `actual` = `errors` 연결)를 만듭니다. 기존 테스트의 `missing key hello`가 그대로 맞습니다.
-     - 출시 언어(`coverage[].shipped`) 중 `missing > 0` 또는 `problems > 0`인 언어마다 finding `i18n-lang-<tag>`를 만듭니다.
-       - 비차단입니다. 차단은 `i18n-1`이 합니다.
-       - `criticalMissing > 0`이면 high입니다.
-       - 제목에 개수를 넣지 않습니다(지문 안정).
-     - `summary`에 다음을 넣습니다:
-       - `schemaVersion`, `contentDigest`, `toolVersion`
-       - `registered`, `shipped`, `planned`
-       - `releaseReady`(1.0이면 null)
-       - `languages[]`(tag, shipped, reviewStatus, translatedPercent, missing, criticalMissing, broken, releaseReady, releaseBlockers)
-       - `screens`
-     - `limitations`에 보고서의 `limitations`를 덧붙입니다.
-   - audit 단계(`audit --json`, `findings`, `blocking`)는 그대로 둡니다.
-3. **`tests/helpers/upstream.ts`의 `i18n-machine-cli` 탐침**: workaround 문구를 “0.3.0부터 `check --json`을 잠근 schema로 검증해 읽는다”로 바꿉니다.
-4. **`tests/contract/real.test.ts`의 AC-03**
-   - 언어별 finding과 요약을 검사합니다.
-   - `releaseReady`는 schema 1.0이면 null, 1.1이면 boolean과 `releaseBlockers`입니다. 두 잠금 모두에서 통과하게 씁니다.
-5. **`docs/ROADMAP.md` 항목 7**(“`check --json` 보고서로 판정”)을 완료로 표시합니다. **`docs/INTEGRATION.md`**의 universal-i18n 행도 갱신합니다.
-6. **번들**: `node scripts/build.mjs`로 `plugins/brilliance-orchestrator/dist/bads.mjs`를 다시 만듭니다. `--check`로 최신인지 확인합니다.
+- **GitHub Actions**: PR CI는 PR을 연 뒤 실행됩니다.
+- **BO의 `scan` 소비**: BO는 아직 `scan`을 호출하지 않습니다(4절). BO 계약 테스트는 실행하지 않았습니다.
+- **실제 화면과 기기**: 긴 번역 후보를 실제 화면에서 확인하지 않았습니다. iOS·Android도 실행하지 않았습니다.
+- **네이티브 리소스**: Android `strings.xml`, iOS `.lproj`는 목록만 만들고 분석하지 않습니다.
+- **다른 카탈로그 형식**: YAML, PO/gettext, XLIFF, ARB, `.properties`, JS/TS 객체 카탈로그는 찾지 않습니다. 세 앱에는 없었습니다.
 
-위 변경을 BO PR #4 위와 BO 최신 기본 브랜치 위에서 각각 적용해 6절 표의 결과를 얻었습니다. 최신 기본 브랜치와는 `scripts/lock.mjs`와 `real.test.ts`의 인접 줄(#5의 monetization 변경)만 겹칩니다. 두 변경을 모두 살리면 됩니다.
+## 6. 기존 인터페이스 호환성
 
-변경 전 어댑터(0.3.0까지)와의 차이:
-- 일반 `check`의 `i18n check passed` 문자열에 의존하지 않습니다.
-- 언어별 누락이 결과에 보입니다.
-- 같은 앱이 이전과 같이 통과·차단됩니다(contract 테스트로 확인).
-
-새 명령을 쓰려면 `allowedCommands`에 추가해야 합니다. 아직 필요 없으며, 쓴다면 아래와 같습니다.
-- `report`: 사람용 표
-- `delta --since <ref> --json`: 번역 작업량
-- `store brief --json`: 스토어 자료
-- `check --json --render <file>`: design-system 렌더링 결과를 i18n 판정에 넣을 때. BO가 `bds render --json`을 먼저 실행해 파일로 저장해야 합니다.
-
-## 8. 잠금 파일 갱신에 필요한 정보
-
-태그가 만들어졌으므로 바로 할 수 있습니다. BO에서:
-
-```bash
-# <dir>/universal-i18n 은 v0.4.0 체크아웃
-node scripts/lock.mjs <dir> universal-i18n
-```
-
-태그 출시 후 확인(2026-12-31): `npm`·`pnpm`으로 `github:brilliance3/universal-i18n#v0.4.0`을 설치하면 `--version` 0.4.0, 설치된 `dist/cli.js` SHA-256이 아래 값과 같고, `check --json`이 schema 1.1 `pass`입니다. `v0.4.0` 체크아웃으로 `lock.mjs`를 돌린 결과가 아래 표와 같습니다.
-
-| 필드 | 값 |
-|---|---|
-| `version` | `0.4.0` |
-| `tag` | `v0.4.0` |
-| `commit` | `d8bf7492816e631cfacea6efa531f293539712eb` (`v0.4.0` 체크아웃에서 `lock.mjs`로 생성해 확인함) |
-| `entry` | `dist/cli.js` |
-| `entrySha256` | `85a752eb4ad0e89e304c90f8a71f2cd3013cd34451c2faaf21e263adf02c5659` (병합 후 다르면 dist가 바뀐 것이니 멈춤) |
-| `schemas` | `{ "report": "schemas/check-report.schema.json" }` |
-| `schemaVersion` | `1.1` |
-| `capabilities` | `check`, `check-json`, `audit` |
-| `allowedCommands` | `check`, `audit` |
-| `setup` | `pnpm install --prod --frozen-lockfile --ignore-scripts` (변경 없음) |
-| `license` | `null` (선언 없음, 변경 없음) |
-| 함께 바꿀 것 | `tests/contract/upstream.test.ts`의 `FIXED['universal-i18n']`를 새 커밋 앞 12자로, `docs/INTEGRATION.md` 행(0.4.0 / 커밋), CHANGELOG 한 줄, 번들 재빌드, `bads tools sync --allow-install` 후 contract 테스트 |
-
-0.4.0 잠금으로 확인한 결과(최신 기본 브랜치 `51a09b0` + PR #4 + 7절 변경, 도구 폴더의 universal-i18n을 `e8ec6d5`로 교체. 태그 `d8bf749`와 `dist/cli.js`가 같음):
-
-| 검사 | 결과 |
-|---|---|
-| typecheck / validate / bundle | 통과 / 통과 / 최신 |
-| contract | 32/32 |
-| unit·integration·security·resilience·e2e | 258/258 |
-| consumer | 4/4 |
-
-롤백: 잠금을 0.3.0(`2a12752`, schemaVersion 1.0)으로 되돌리면 됩니다. 7절의 어댑터는 1.0과 1.1을 모두 읽으며, 두 잠금에서 contract 32/32를 확인했습니다.
-
-## 9. 기존 인터페이스 호환성
-
-| 인터페이스 | 0.3.0 → 0.4.0 | 근거 |
+| 인터페이스 | 0.4.0 → 0.5.0 | 근거 |
 |---|---|---|
-| 일반 `check` 출력·종료 코드 | 같음(새 설정·옵션 미사용 시). `i18n check passed` 유지 | marblemaze·BulLeo·픽스처에서 0.3.0과 바이트 단위 비교(독립 검수) |
-| `check --json` | `schemaVersion` 1.0 → 1.1, 필드 추가만. 1.0 필드의 의미 불변, `limitations` 내용 1.0과 같음 | schema 검증 테스트 |
-| `audit --json` | `findings`에 `locale-format` 추가 가능. `blocking`은 하드코딩 문자열만 셈 | marblemaze `blocking` 27 → 27 |
-| 종료 코드 | 0 통과, 1 실패, 2 설정 오류(그대로) | 테스트 |
-| 공개 JS API | 추가만. `CHECK_REPORT_SCHEMA_VERSION` 값은 `'1.1'`. 타입 `LocaleCoverage`·`CheckReport`에 필수 필드 추가(객체를 직접 만드는 코드만 영향) | typecheck, consumer 테스트 |
+| 일반 `check` 출력·종료 코드 | 같음 | 기존 테스트, consumer 테스트 |
+| `check --json` | 같음(schema 1.1, 같은 파일) | schema 파일 변경 없음 |
+| `audit --json` | 같음. 깨진 링크에서 멈추지 않는 것만 다름 | 기존 테스트 |
+| `unused-key` 문자열 | 설정 있는 앱은 같음(`ns:key`). namespace가 없는 카탈로그(Node API나 `scan`으로만 가능)는 `:key` 대신 `key` | 테스트 |
+| 종료 코드 | 0·1·2 그대로. `scan`도 같은 뜻 | 테스트 |
+| 공개 JS API | 추가만 | typecheck, consumer 테스트 |
 | 언어팩·레지스트리·카탈로그 형식 | 변경 없음 | 기존 테스트 |
-| `pseudoLocalize` | `{{v, format}}`, `$t()`, 태그를 보존(이전엔 깨뜨림) | 테스트 |
 
-**BO 주의**:
-- `schemaVersion`을 `"1.0"`으로 고정하거나 추가 필드를 거부하는 소비자는 1.1을 거부합니다.
-- BO는 잠근 커밋의 schema로 검증하므로, 잠금의 `schemas`와 `schemaVersion`을 함께 올리면 됩니다.
+## 7. PR 상태와 사용자 조치
 
-## 10. 추가로 필요한 사용자 조치
+1. universal-i18n PR(세션 브랜치 → `main`): 열림, 병합 안 됨. 병합은 사용자 지시가 있을 때만 합니다. 병합 커밋 방식을 권합니다(맨 위 블록의 `commit`이 그대로 맞음).
+2. `v0.5.0` 태그와 GitHub 릴리스: 승인 후 사용자가 만듭니다.
+3. BO 0.5.0 잠금과 어댑터의 `scan` 사용(4절): BO에서 별도 PR. 승인 필요.
+4. 앱 쪽(각 앱 소유자 판단, 이 세션은 앱을 고치지 않음):
+   - Diceblio: 관리 앱의 하드코딩 문자열을 둘지 결정. 숫자 변수가 있는 문장 147개의 복수형 처리 검토.
+   - Whyblio: 영어 카탈로그가 비어 있습니다(planned). 출시 전에는 번역이 필요합니다.
+   - BulLeo: 계획 언어 19개는 약 62%입니다. 출시 가능 언어는 원문(ko)뿐입니다.
 
-1. ~~universal-i18n 통합 PR 병합~~ 완료(#13).
-2. ~~`v0.4.0` 태그와 GitHub 릴리스~~ 완료. 이제 BO 잠금 PR을 만들 수 있습니다.
-3. BO PR #4 병합 여부 결정. 먼저 BO 저장소의 Actions 예산 문제를 해결해야 CI가 돌아갑니다(github.com/settings/billing).
-4. BO에 7절 변경을 넣을지 결정. 이 세션은 지시에 따라 BO를 수정하지 않았습니다. 같은 변경을 적용한 패치는 요청 시 세션에서 전달합니다.
-5. 출시 가능 언어 늘리기. BulLeo·marblemaze 모두 출시 가능 언어는 원문(ko)뿐입니다. 나머지는 machine/draft입니다.
-   - 사람이 검토한 뒤 `review approve <lang>`을 실행합니다.
-   - 레지스트리 `reviewStatus`를 `reviewed`로 바꿔야 출시 가능이 됩니다.
-6. 원격 브랜치 `claude/lessons-docs` 삭제(이전 작업의 잘못된 이름, 이 세션은 삭제 권한 없음).
+## 8. 남은 과제
 
-## 11. 기술명세서 요구사항별 완료 여부
+- 다른 카탈로그 형식(YAML, PO, XLIFF, ARB, JS 객체)과 네이티브 리소스 분석.
+- 앱이 가진 id 목록(Diceblio의 콘텐츠 id)을 `scan`에 알려 미사용 키 신뢰도를 올리는 방법. 지금은 근거가 없어 규칙을 추가하지 않았습니다.
+- 긴 번역 후보를 design-system 렌더링(`check --render`)과 연결해 실제 잘림으로 확인하는 것.
+- `scan`이 가장 큰 카탈로그 하나만 분석합니다. 나머지는 목록과 신뢰도만 보고합니다(BulLeo의 모바일 앱 카탈로그 등).
+- 이전부터 남은 것: 오류의 언어 귀속이 메시지 문자열 패턴에 의존함(구조화된 오류는 schema 1.2 후보), 실기기 검증 없음, BAA·BAP·AppPilot 미연동.
 
-BADS 명세 `05_universal_i18n…v1.0`의 I18-01~06과 이번 요청 항목입니다.
+## 이전 버전 기록
 
-| 요구사항 | 상태 | 근거 / 남은 것 |
-|---|---|---|
-| I18-01 `--version`, `check --json`, schema | 완료(0.3.0), 1.1로 확장 | consumer 테스트(npm·pnpm), schema 검증 |
-| I18-02 등록/활성/계획/machine/reviewed 구분, 중요 키 fallback 금지 | 완료 | `releaseReady`·`releaseBlockers`; 39개 등록 ≠ 출시 가능(BulLeo 1/39). 중요 namespace fallback 금지는 기존 런타임 규칙 |
-| I18-03 원문 변경 추적, 검토 무효화, 번역 과제 | 완료 | 0.3.0의 review lock(원문 바뀌면 `reviewed` 무효) + 0.4.0 `delta`(바뀐 원문만), placeholder 보존 표시 |
-| I18-04 화면 레이아웃(design-system, RTL, pseudo, 스크린샷) | 부분 완료 | `check --render`(실제 Chromium 렌더링), `pseudo`, RTL CSS audit. **기기 not-run 유지**. 언어 전환(locale switch) 화면 테스트는 앱 쪽 일 |
-| I18-05 언어팩 digest/cache/rollback | 이전 버전에서 구현, 이번에 변경 없음 | 기존 `pack`·`pack-cache` 테스트 통과(전체 189에 포함). 이번에 따로 재검증하지 않음 |
-| I18-06 BO/BAA/BAP 전달, commit·digest | BO는 완료(7절 변경 적용 시), BAA/BAP/AppPilot 미연동 | `targetCommit`, `contentDigest`, 언어별 coverage. BAA·BAP·AppPilot은 이 레포 범위 밖 |
-| 39개 레지스트리 구현·검증 상태 확인 | 완료 | `LANGUAGES` 39개, 스토어 코드 39개 테스트, BulLeo 39개 보고서 |
-| 신규·변경 원문 자동 탐지 | 완료 | `delta --since` |
-| 미번역·오번역 의심·누락·중복 탐지 | 완료(오번역은 의심 수준) | missing, broken, `sameAsSource`, `inconsistent`, `sourceDuplicates`. 의미상 오역은 사람 몫 |
-| 원문 변경 시 검토 상태 무효화 | 완료(0.3.0) | review lock, `review-outdated` |
-| 사용자·기기·콘텐츠 언어와 지역 분리 | 완료 | `resolveLocaleSettings` |
-| React·Capacitor·Expo·iOS·Android 검증 | 부분 | React·Expo 소비자 타입 검사, Capacitor InfoPlist/Xcode, Android strings.xml 검사(0.3.0까지). **실기기 not-run** |
-| InfoPlist.strings, strings.xml 검증 | 완료(0.3.0) | `check --release` |
-| RTL·긴 문자열·날짜·시간·단위·통화·숫자 | 완료(정적+렌더링) | `rtl-css`, `locale-format`, `pseudo`(+40%), `--render`, `formatDateTime`/`formatMoney` |
-| design-system 실제 렌더링 연동 | 완료 | `check --render` |
-| App Store·Google Play 자료 생성 지원 | 완료(업로드 미검증) | `storeListing`, `store export`, `store brief` |
-| 변경분만 처리해 AI 비용 절감 | 완료 | `delta`의 `translateChars` 대 `fullChars` |
-| BO가 `check --json` 활용 | 이 레포 쪽 완료, BO 쪽 미반영 | 7절 변경, 6절 검증 |
-
-## 12. 미해결 기술부채와 향후 과제
-
-- **오류의 언어 귀속이 메시지 문자열 패턴에 의존합니다**(`release-check-failed`). 언어를 못 찾은 오류는 모든 언어를 막는 보수적 방향입니다. 구조화된 오류(`{tag, code, message}`)를 schema 1.2에 추가하는 것이 좋습니다.
-- **sentence key 앱(marblemaze)에서 `delta`의 한계**: 원문이 바뀌면 키 자체가 바뀌어 `added`/`removed`로만 보입니다. 번역 글자 수 절감 수치가 의미가 적습니다.
-- **`delta`가 문장 의미를 보지 않습니다**: 원문과 번역이 같은 기간에 모두 바뀌면 `review`로 분류합니다. 그 뒤 원문이 다시 바뀐 경우를 구분하지 못합니다.
-- **스토어 글자 수**: 코드 포인트로 셉니다. 이모지 결합 문자, Apple keywords의 바이트/문자 기준은 확인하지 못했습니다. Google Play `ur`도 미확인입니다.
-- **`browserRegion`**: 지역이 있는 첫 브라우저 언어를 씁니다(`['ko','en-US']` → US). 사용자의 실제 지역이 아닐 수 있습니다.
-- **`check --render`**: design-system 보고서 schema 1.x만 받습니다. 라우트별 언어 전환은 앱이 locale을 URL/브라우저 언어로 정할 때만 의미가 있습니다.
-- **기기 검증 없음**: iOS·Android 시뮬레이터/실기기 화면은 not-run입니다(EAS 등 별도 승인 필요).
-- **BAA·BAP·AppPilot**: `check --json`을 아직 읽지 않습니다.
-- **명령 인자 처리**: 명령마다 직접 파싱합니다. 공통 파서로 정리할 여지가 있습니다.
+- 0.4.0: 태그 `v0.4.0` → `d8bf749`(PR #13 squash 병합). 출시 가능 언어, `check --json` 1.1, `report`, `delta`, `check --render`, `pseudo`, 스토어 자료, 지역 분리. BO는 PR #12(`3eddfb7`)에서 0.4.0을 잠그고 `check --json`을 schema로 검증해 읽습니다.
+- 0.3.0: 태그 `v0.3.0`. `--version`, `check --json` 1.0, review lock.
+- 자세한 변경은 [CHANGELOG](../CHANGELOG.md)에 있습니다.

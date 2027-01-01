@@ -11,3 +11,4 @@ export * from './review';
 export * from './delta';
 export * from './render-evidence';
 export * from './store';
+export * from './scan';

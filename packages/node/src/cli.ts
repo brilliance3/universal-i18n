@@ -6,6 +6,7 @@
  *   without a config: audit [--source ko] [--dir src]... scans source files only, writes nothing
  * universal-i18n review brief <locale> [--json]          what needs translation or review (needs "reviewLock")
  * universal-i18n review approve <locale> [--ns <ns>]... [--by <name>]   a person approves the current text
+ * universal-i18n scan [--json] [--dir <catalogs>] [--source <lang>] [--src <dir>]...   no config: finds the catalogs, guesses the base language, reports (read-only)
  * universal-i18n init [--source ko] [--all] [--interpolation single|double]   first files for an app without i18n
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -19,10 +20,11 @@ import { readRenderEvidence, renderErrors, RenderEvidenceError, type RenderEvide
 import { exportStoreListings, storeBrief } from './store';
 import { DeltaSetupError, formatDelta, sourceDelta } from './delta';
 import { checkErrorReport, checkReport, formatLocaleDetail, formatLocaleReport, toolVersion } from './report';
+import { formatScan, languageTag, scanApp } from './scan';
 import { approveReview, readReviewLock, ReviewSetupError, reviewState } from './review';
 import type { InterpolationStyle } from '@universal-i18n/core';
 
-const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | store export --out <dir> | store brief [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
+const USAGE = 'usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | store export --out <dir> | store brief [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | scan [--json] [--dir <catalogs>] [--source <lang>] [--src <dir>]... | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]';
 
 export function main(argv: string[], cwd: string = process.cwd()): number {
   const [cmd, ...rest] = argv;
@@ -60,6 +62,18 @@ export function main(argv: string[], cwd: string = process.cwd()): number {
     }
     console.log('next: move the app text into the source catalog, then run audit and check');
     return 0;
+  }
+  if (cmd === 'scan') {
+    // Read-only, no config needed: finds the catalogs itself. Exit 0 pass, 1 problems in shipped languages, 2 nothing to compare.
+    const source = opt('source');
+    if (source && !languageTag(source)) return usage(`scan: --source ${source} is not a language tag`);
+    const dir = opt('dir');
+    if (dir && !existsSync(resolve(cwd, dir))) return usage(`scan: --dir ${dir} does not exist`);
+    const sources = rest.flatMap((a, i) => (a === '--src' && rest[i + 1] ? [rest[i + 1]!] : []));
+    const r = scanApp({ root: cwd, catalogs: dir, source, sources });
+    if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2));
+    else console.log(formatScan(r));
+    return r.status === 'pass' ? 0 : r.status === 'fail' ? 1 : 2;
   }
   const configPath = opt('config') ?? CONFIG_FILE;
   if (cmd === 'audit' && !opt('config') && !existsSync(resolve(cwd, configPath))) {

@@ -30,7 +30,7 @@ writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { st
 run('npx tsc -p tsconfig.json', dir);
 console.log('consumer typecheck passed');
 
-// The installed CLI: --version is the packed version, check --json is one parseable report (npm and pnpm installs).
+// The installed CLI: --version is the packed version, check --json and scan --json are one parseable report each (npm and pnpm installs).
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const tgz = join(dir, readdirSync(dir).find((f) => f.startsWith('universal-i18n-') && f.endsWith('.tgz')));
 const fixture = mkdtempSync(join(tmpdir(), 'ui18n-consumer-app-'));
@@ -49,5 +49,13 @@ for (const [manager, bin] of [['npm', join(dir, 'node_modules/.bin/universal-i18
   if (v !== version) throw new Error(`${manager} install: --version printed ${v}, package.json says ${version}`);
   const report = JSON.parse(execFileSync(bin, ['check', '--json'], { cwd: fixture, encoding: 'utf8' }));
   if (report.status !== 'pass' || report.producer.version !== version || report.kind !== 'universal-i18n.check') throw new Error(`${manager} install: unexpected check --json report ${JSON.stringify(report).slice(0, 300)}`);
-  console.log(`${manager} install: --version ${v}, check --json ${report.status}`);
+  // scan: the same app with the config moved away is a zero-config app; nothing in it may change.
+  const bare = mkdtempSync(join(tmpdir(), 'ui18n-consumer-bare-'));
+  mkdirSync(join(bare, 'locales/de'), { recursive: true });
+  mkdirSync(join(bare, 'locales/en'), { recursive: true });
+  writeFileSync(join(bare, 'locales/en/game.json'), JSON.stringify({ start: 'Start' }));
+  writeFileSync(join(bare, 'locales/de/game.json'), JSON.stringify({ start: 'Los' }));
+  const scan = JSON.parse(execFileSync(bin, ['scan', '--json', '--source', 'en'], { cwd: bare, encoding: 'utf8' }));
+  if (scan.status !== 'pass' || scan.producer.version !== version || scan.kind !== 'universal-i18n.scan' || readdirSync(bare).join() !== 'locales') throw new Error(`${manager} install: unexpected scan --json report ${JSON.stringify(scan).slice(0, 300)}`);
+  console.log(`${manager} install: --version ${v}, check --json ${report.status}, scan --json ${scan.status}`);
 }

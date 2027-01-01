@@ -8,6 +8,7 @@ import {
   checkCritical,
   checkRegistry,
   createRegistry,
+  directionOf,
   flattenTree,
   languageFacts,
   languageOf,
@@ -83,11 +84,11 @@ function renderKeys(app) {
     const src = app.readNs(app.rawRegistry.keySource, ns);
     if (!src) throw new Error(`missing source namespace ${ns}`);
     const keys = [...flattenTree(src).keys()].map((k) => k.replace(PLURAL_SUFFIX, ""));
-    const names = [...new Set(keys)].sort();
+    const names2 = [...new Set(keys)].sort();
     const t = typeName(ns);
     out += `
 export type ${t} =
-${names.length ? names.map((n) => `  | ${JSON.stringify(n)}`).join("\n") : "  never"};
+${names2.length ? names2.map((n) => `  | ${JSON.stringify(n)}`).join("\n") : "  never"};
 `;
     types.push(t);
   }
@@ -500,9 +501,9 @@ function androidValuesDirs(tag) {
   const lang = parts[0].toLowerCase();
   const script = parts.find((p, i) => i > 0 && p.length === 4);
   const region = parts.find((p, i) => i > 0 && (p.length === 2 || /^\d{3}$/.test(p)));
-  const langs = [lang, ...ANDROID_LEGACY[lang] ? [ANDROID_LEGACY[lang]] : []];
+  const langs2 = [lang, ...ANDROID_LEGACY[lang] ? [ANDROID_LEGACY[lang]] : []];
   const out = [];
-  for (const l of langs) {
+  for (const l of langs2) {
     if (!script) out.push(`values-${l}${region ? `-r${region.toUpperCase()}` : ""}`);
     out.push(`values-b+${[l, script, region].filter(Boolean).join("+")}`);
     if (script && lang === "zh") for (const r of ANDROID_ZH[script] ?? []) out.push(`values-zh-r${r}`);
@@ -682,7 +683,7 @@ function approveReview(app, tag, opts = {}) {
 }
 
 // packages/node/src/audit.ts
-import { existsSync as existsSync6, readdirSync as readdirSync3, readFileSync as readFileSync6, statSync } from "fs";
+import { existsSync as existsSync6, lstatSync, readdirSync as readdirSync3, readFileSync as readFileSync6, statSync } from "fs";
 import { join as join5, relative as relative2, sep } from "path";
 var KIND_ORDER = ["hardcoded", "dynamic-key", "unused-key", "rtl-css", "locale-format"];
 var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".less"];
@@ -746,7 +747,14 @@ function walk(dir, exts, out = []) {
   if (!existsSync6(dir)) return out;
   for (const f of readdirSync3(dir)) {
     const p = join5(dir, f);
-    if (statSync(p).isDirectory()) {
+    let st;
+    try {
+      st = lstatSync(p).isSymbolicLink() ? statSync(p) : lstatSync(p);
+      if (st.isDirectory() && lstatSync(p).isSymbolicLink()) continue;
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
       if (f !== "node_modules" && !f.startsWith(".")) walk(p, exts, out);
     } else if (exts.some((e) => f.endsWith(e)) && !/\.(test|spec)\.[cm]?[tj]sx?$/.test(f) && !f.endsWith(".d.ts")) out.push(p);
   }
@@ -869,7 +877,7 @@ function auditSources(input) {
   const quoted = (k) => ["'", '"', "`"].some((q) => corpus.includes(`${q}${k}${q}`));
   for (const { ns, key } of keys) {
     const maybe = dynamicPrefixes.some((p) => p && (key.startsWith(p) || `${ns}:${key}`.startsWith(p)));
-    if (!quoted(key) && !quoted(`${ns}:${key}`) && !maybe) findings.push({ kind: "unused-key", file: "", line: 0, text: `${ns}:${key}` });
+    if (!quoted(key) && !quoted(`${ns}:${key}`) && !maybe) findings.push({ kind: "unused-key", file: "", line: 0, text: ns ? `${ns}:${key}` : key });
   }
   findings.sort((a, b) => {
     const k = KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind);
@@ -1430,7 +1438,7 @@ var BLOCKER_TEXT = {
   "release-check-failed": "release check errors"
 };
 function formatLocaleReport(r) {
-  const pct = (c) => c.keys ? `${Math.floor(c.translated / c.keys * 1e3) / 10}%` : "-";
+  const pct2 = (c) => c.keys ? `${Math.floor(c.translated / c.keys * 1e3) / 10}%` : "-";
   const out = [
     `# Languages (${r.release ? "release" : "check"}): ${r.locales?.registered ?? 0} registered, ${r.locales?.shipped.length ?? 0} shipped, ${r.locales?.releaseReady.length ?? 0} release-ready`,
     "",
@@ -1440,7 +1448,7 @@ function formatLocaleReport(r) {
     "|---|---|---|---|---|---|---|---|---|"
   ];
   for (const c of r.coverage) {
-    out.push(`| ${c.tag} | ${c.tier} / ${c.status} | ${c.reviewStatus} | ${pct(c)} (${c.translated}/${c.keys}) | ${c.missing} (${c.criticalMissing}) | ${c.problems} | ${c.sameAsSource} | ${c.inconsistent} | ${c.releaseReady ? "yes" : `no: ${c.releaseBlockers.map((b) => BLOCKER_TEXT[b]).join(", ")}`} |`);
+    out.push(`| ${c.tag} | ${c.tier} / ${c.status} | ${c.reviewStatus} | ${pct2(c)} (${c.translated}/${c.keys}) | ${c.missing} (${c.criticalMissing}) | ${c.problems} | ${c.sameAsSource} | ${c.inconsistent} | ${c.releaseReady ? "yes" : `no: ${c.releaseBlockers.map((b) => BLOCKER_TEXT[b]).join(", ")}`} |`);
   }
   out.push("", `Source texts used by more than one key: ${r.sourceDuplicates}. Same as source and inconsistent are for a person to judge (\`universal-i18n report <language>\` lists them); they never fail check.`);
   out.push(`Not checked here: ${r.limitations.join("; ")}.`);
@@ -1463,10 +1471,488 @@ function formatLocaleDetail(app, tag) {
   return out.join("\n");
 }
 
+// packages/node/src/scan.ts
+import { execFileSync as execFileSync3 } from "child_process";
+import { createHash as createHash4 } from "crypto";
+import { existsSync as existsSync9, lstatSync as lstatSync2, readdirSync as readdirSync4, readFileSync as readFileSync9, statSync as statSync2 } from "fs";
+import { basename, dirname as dirname7, join as join8, relative as relative3, sep as sep2 } from "path";
+var SCAN_REPORT_SCHEMA_VERSION = "1.0";
+var SKIP = /* @__PURE__ */ new Set(["node_modules", "dist", "build", "out", "coverage", "vendor", "Pods", "android", "ios", "www", "public", "tests", "test", "__tests__", "__fixtures__", "fixtures", "e2e", "playwright-report", "test-results", "tmp", "temp"]);
+var CODE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
+var MAX_FILES = 2e4;
+var MAX_JSON = 5 * 1024 * 1024;
+var LONG = { ratio: 1.4, minExtra: 6 };
+var names = new Intl.DisplayNames(["en"], { type: "language" });
+function languageTag(s) {
+  const t = s.replace(/_/g, "-");
+  if (!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(t)) return null;
+  try {
+    const c = Intl.getCanonicalLocales(t)[0];
+    const n = names.of(c);
+    return n && n.toLowerCase() !== c.toLowerCase() ? c : null;
+  } catch {
+    return null;
+  }
+}
+function walk2(root) {
+  const out = { dirs: [], json: [], code: [], native: [], truncated: false };
+  let n = 0;
+  const go = (d) => {
+    let entries;
+    try {
+      entries = readdirSync4(d);
+    } catch {
+      return;
+    }
+    for (const f of entries.sort()) {
+      if (++n > MAX_FILES) {
+        out.truncated = true;
+        return;
+      }
+      const p = join8(d, f);
+      let st;
+      try {
+        if (lstatSync2(p).isSymbolicLink() && statSync2(p).isDirectory()) continue;
+        st = statSync2(p);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        if (f.startsWith(".")) continue;
+        if (SKIP.has(f)) {
+          out.dirs.push(p);
+          if ((f === "android" || f === "ios") && out.native.length < 50) nativeIn(p, out.native);
+          continue;
+        }
+        go(p);
+      } else if (f.endsWith(".json") && st.size <= MAX_JSON) out.json.push(p);
+      else if (CODE.test(f) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f) && !f.endsWith(".d.ts")) out.code.push(p);
+    }
+  };
+  go(root);
+  return out;
+}
+function nativeIn(d, out, depth = 0) {
+  if (depth > 6 || out.length >= 50) return;
+  let entries;
+  try {
+    entries = readdirSync4(d);
+  } catch {
+    return;
+  }
+  for (const f of entries.sort()) {
+    const p = join8(d, f);
+    try {
+      if (!statSync2(p).isDirectory() || f === "build" || f === "Pods" || f.startsWith(".")) continue;
+    } catch {
+      continue;
+    }
+    if (/^values(?:-[a-z]{2,3}(?:-r[A-Z]{2})?|-b\+.+)?$/.test(f) && existsSync9(join8(p, "strings.xml"))) out.push(join8(p, "strings.xml"));
+    else if (/\.lproj$/.test(f)) out.push(p);
+    else nativeIn(p, out, depth + 1);
+  }
+}
+var readJson = (p) => {
+  try {
+    return JSON.parse(readFileSync9(p, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return void 0;
+  }
+};
+var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var hasText = (v) => isObject(v) && flattenTree(v).size > 0;
+var CATALOG_DIR = /^(?:locales?|i18n|l10n|lang|langs|languages|translations?|messages|catalogs?|strings|dictionaries)$/i;
+function detect(root, json, only) {
+  const by = /* @__PURE__ */ new Map();
+  const put = (key, layout, dir, tag, ns, file) => {
+    let s = by.get(key);
+    if (!s) by.set(key, s = { name: null, dir, layout, languages: /* @__PURE__ */ new Map() });
+    if (!s.languages.has(tag)) s.languages.set(tag, /* @__PURE__ */ new Map());
+    s.languages.get(tag).set(ns, file);
+  };
+  for (const f of json) {
+    const rel = relative3(root, f);
+    if (only && !(rel === only || rel.startsWith(only.replace(/\/$/, "") + sep2))) continue;
+    const stem = basename(f, ".json");
+    const d = dirname7(f);
+    const direct = languageTag(stem);
+    const folder = languageTag(basename(d));
+    const dotted = /^([^.]+)\.([^.]+)$/.exec(stem);
+    if (direct) put(`L|${d}`, "file-per-language", d, direct, "", f);
+    else if (folder) put(`F|${dirname7(d)}`, "folders", dirname7(d), folder, stem, f);
+    else if (dotted && languageTag(dotted[2])) put(`D|${d}`, "flat", d, languageTag(dotted[2]), dotted[1], f);
+  }
+  const parts = [];
+  for (const s of by.values()) {
+    for (const [tag, files] of s.languages) {
+      for (const [ns, file] of files) if (!isObject(readJson(file))) files.delete(ns);
+      if (!files.size) s.languages.delete(tag);
+    }
+    if (s.languages.size) parts.push(s);
+  }
+  const named = (s) => CATALOG_DIR.test(basename(s.dir)) || CATALOG_DIR.test(basename(dirname7(s.dir)));
+  const sets = [];
+  const used = /* @__PURE__ */ new Set();
+  for (const p of parts.sort((a, b) => a.dir.localeCompare(b.dir))) {
+    if (used.has(p)) continue;
+    used.add(p);
+    const nsOf = (x) => new Set([...x.languages.values()].flatMap((m) => [...m.keys()]));
+    const mates = parts.filter((q) => !used.has(q) && q.layout === p.layout && dirname7(q.dir) === dirname7(p.dir) && [...q.languages.keys()].every((t) => !p.languages.has(t)) && [...nsOf(q)].some((n) => nsOf(p).has(n)));
+    const group = [p, ...mates];
+    for (const q of mates) used.add(q);
+    const count = group.reduce((n, q) => n + q.languages.size, 0);
+    const text = group.some((q) => [...q.languages.values()].some((m) => [...m.values()].some((f) => hasText(readJson(f)))));
+    if (!text || count < (only || group.some(named) ? 1 : 2)) continue;
+    if (group.length > 1) for (const q of group) q.name = basename(q.dir);
+    sets.push({ dir: group.length > 1 ? dirname7(p.dir) : p.dir, layout: p.layout, parts: group, evidence: [] });
+  }
+  return sets;
+}
+var langs = (s) => s.parts.flatMap((p) => [...p.languages.keys()]);
+var filesOf = (s, tag) => s.parts.find((p) => p.languages.has(tag))?.languages.get(tag) ?? /* @__PURE__ */ new Map();
+var keysOf = (s, tag) => {
+  const out = /* @__PURE__ */ new Set();
+  for (const [ns, f] of filesOf(s, tag)) for (const k of flattenTree(readJson(f) ?? {}).keys()) out.add(`${ns}:${k.replace(/_(?:zero|one|two|few|many|other)$/, "")}`);
+  return out;
+};
+function nearRegistry(set, root) {
+  for (const d of [set.dir, dirname7(set.dir)]) {
+    if (!relative3(root, d).split(sep2).every((x) => x !== "..")) continue;
+    const f = join8(d, "registry.json");
+    const r = existsSync9(f) ? readJson(f) : null;
+    if (r && typeof r.keySource === "string" && Array.isArray(r.locales)) return { file: relative3(root, f), reg: r };
+  }
+  return null;
+}
+function baseLanguage(set, root, code, source, reg, configKeySource) {
+  const tags = langs(set);
+  const score = new Map(tags.map((t) => [t, 0]));
+  const why = new Map(tags.map((t) => [t, []]));
+  const add = (t, n, e) => {
+    if (!score.has(t)) return;
+    score.set(t, score.get(t) + n);
+    why.get(t).push(e);
+  };
+  if (source) {
+    const t = languageTag(source);
+    if (t && score.has(t)) return { tag: t, confidence: "high", evidence: [`given with --source ${source}`], alternatives: [] };
+  }
+  if (reg?.reg.keySource) add(languageTag(reg.reg.keySource) ?? reg.reg.keySource, 3, `${reg.file}: keySource "${reg.reg.keySource}"`);
+  if (configKeySource && !reg) add(configKeySource, 3, `universal-i18n.config.json registry: keySource "${configKeySource}"`);
+  for (const t of tags) {
+    const file = [...filesOf(set, t).values()][0];
+    if (!file) continue;
+    const name = set.layout === "folders" ? `/${basename(dirname7(file))}/` : set.layout === "flat" ? `.${t}.json` : `/${t}.json`;
+    const hit = code.find((c) => new RegExp(`^\\s*import\\s+\\w+\\s+from\\s+['"][^'"]*${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`, "m").test(c.text));
+    if (hit) add(t, 2, `${hit.rel}: imports the ${t} catalog statically`);
+  }
+  const fb = /\b(fallbackLng|fallbackLocale|defaultLocale|defaultLanguage|sourceLocale|sourceLanguage|baseLocale|FALLBACK_LOCALE|DEFAULT_LOCALE)\b\s*[:=]\s*\[?\s*['"]([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*)['"]/g;
+  const seenFb = /* @__PURE__ */ new Set();
+  for (const c of code) {
+    for (const m of c.text.matchAll(fb)) {
+      const t = languageTag(m[2]);
+      if (t && !seenFb.has(t)) {
+        seenFb.add(t);
+        add(t, 2, `${c.rel}: ${m[1]} "${m[2]}"`);
+      }
+    }
+  }
+  const sizes = tags.map((t) => [t, keysOf(set, t).size]).sort((a, b) => b[1] - a[1]);
+  if (sizes.length > 1 && sizes[0][1] > sizes[1][1]) add(sizes[0][0], 1, `the fullest catalog (${sizes[0][1]} keys; next ${sizes[1][1]})`);
+  for (const t of tags) {
+    const script = t === "ko" ? /[가-힣]/ : t === "ja" ? /[぀-ヿ]/ : t.startsWith("zh") ? /[一-鿿]/ : null;
+    if (!script) continue;
+    const keys = [...keysOf(set, t)];
+    if (keys.length && keys.filter((k) => script.test(k)).length / keys.length > 0.5) add(t, 2, `most keys are ${t} sentences`);
+  }
+  const ranked = [...score].sort((a, b) => b[1] - a[1] || (a[0] === "en" ? -1 : b[0] === "en" ? 1 : a[0].localeCompare(b[0])));
+  const [top, next] = ranked;
+  if (!top) return { tag: null, confidence: "low", evidence: ["no language found"], alternatives: [] };
+  const margin = top[1] - (next?.[1] ?? 0);
+  const confidence = top[1] >= 3 && margin >= 2 ? "high" : top[1] >= 2 && margin >= 1 ? "medium" : "low";
+  const evidence = why.get(top[0]).length ? why.get(top[0]) : ["no signal: chosen because it is English or first in order; pass --source to decide"];
+  return { tag: top[0], confidence, evidence, alternatives: ranked.slice(1).filter((r) => r[1] > 0 && r[1] >= top[1] - 1).map((r) => r[0]) };
+}
+var ICU = /\{\s*\w+\s*,\s*(plural|selectordinal)\s*,/;
+var ICU_ANY = /\{\s*\w+\s*,\s*(?:plural|select|selectordinal)\s*,/;
+var BROKEN = [
+  [/\uFFFD/, "replacement character (U+FFFD): the text was decoded with the wrong encoding"],
+  // Only shapes that real text does not make: Ã/Â before a Latin-1 symbol, â€ (from ’ “ ” –), or a Korean/CJK
+  // lead byte (ê ë ì í …) before two continuation bytes. Czech "íž" or French "â" alone are real letters.
+  [/[ÃÂ][\u0080-\u00BF]|â€|[ãäåæçèéêëìíî][\u0080-\u00BF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u2039\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u203A]{2}/, "looks like UTF-8 read as Latin-1 (mojibake)"],
+  [/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/, "control character"],
+  [/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/, "broken surrogate pair"],
+  [/.\uFEFF/, "byte order mark inside the text"]
+];
+var wide = (cp) => cp >= 4352 && cp <= 4447 || cp >= 11904 && cp <= 42191 || cp >= 44032 && cp <= 55203 || cp >= 63744 && cp <= 64255 || cp >= 65072 && cp <= 65103 || cp >= 65280 && cp <= 65376 || cp >= 65504 && cp <= 65510 || cp >= 131072;
+function width(s) {
+  let w = 0;
+  for (const ch of s.replace(/\{\{[^}]*\}\}|\{[^{}]*\}|<[^>]+>/g, "")) w += wide(ch.codePointAt(0)) ? 2 : 1;
+  return w;
+}
+var keyIn = (m) => /(?:missing key|missing plural|empty|extra key|interpolation in|text in|placeholders|: ) ?(\S+?)(?: is plural| \[|$)/.exec(m.slice(m.indexOf(": ") + 2))?.[1] ?? null;
+function kindOf(msg) {
+  if (/: missing plural /.test(msg) || /is plural but source is not/.test(msg)) return "plural";
+  if (/: missing key /.test(msg)) return "missing";
+  if (/: empty /.test(msg)) return "empty";
+  if (/: extra key /.test(msg)) return "extra-key";
+  if (/placeholders|double-brace/.test(msg)) return "placeholder";
+  return "script";
+}
+function gitCommit(root) {
+  try {
+    const c = execFileSync3("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1e4 }).trim();
+    return /^[0-9a-f]{40,64}$/.test(c) ? c : null;
+  } catch {
+    return null;
+  }
+}
+function scanApp(opts) {
+  const root = opts.root;
+  const w = walk2(root);
+  const limitations = ["read-only: no file of the app was written", "screens and devices were not run; long-text findings are candidates for a screen check, not layout results"];
+  if (w.truncated) limitations.push(`stopped after ${MAX_FILES} files: the rest of the tree was not read`);
+  const sets = detect(root, w.json, opts.catalogs?.replace(/^\.\//, ""));
+  const sourceDirs = opts.sources?.length ? opts.sources : ["src", "app", "apps", "packages", "lib", "components", "pages", "screens", "functions"].filter((d) => existsSync9(join8(root, d)));
+  const codeFiles = w.code.filter((f) => !sets.some((s) => f.startsWith(s.dir + sep2)));
+  const code = codeFiles.map((f) => ({ rel: relative3(root, f), text: stripComments(readFileSync9(f, "utf8")) }));
+  let configKeySource = null;
+  if (existsSync9(join8(root, "universal-i18n.config.json"))) {
+    limitations.push("the app has universal-i18n.config.json: `check` and `audit` with it are the gate; this scan is a second opinion");
+    const c = readJson(join8(root, "universal-i18n.config.json"));
+    const r = c?.registry ? readJson(join8(root, c.registry)) : void 0;
+    if (r?.keySource) configKeySource = languageTag(r.keySource);
+  }
+  const ranked = sets.map((s) => ({ s, size: langs(s).length * Math.max(1, ...langs(s).map((t) => keysOf(s, t).size)) })).sort((a, b) => b.size - a.size);
+  const main2 = ranked[0]?.s ?? null;
+  const reg = main2 ? nearRegistry(main2, root) : null;
+  const base2 = main2 ? baseLanguage(main2, root, code, opts.source, reg, configKeySource) : { tag: null, confidence: "low", evidence: ["no translation files found"], alternatives: [] };
+  const baseTag = base2.tag;
+  const findings = [];
+  const errors = [];
+  const coverage = [];
+  let style = "single";
+  let icu = 0;
+  let suffixPlurals = 0;
+  let icuPlurals = 0;
+  let candidates = 0;
+  let styleConfidence = "low";
+  const catalogs = [];
+  for (const { s } of ranked) {
+    const tags = langs(s);
+    const namespaces = [...new Set(tags.flatMap((t) => [...filesOf(s, t).keys()]))].sort();
+    const baseKeys = baseTag && s === main2 ? keysOf(s, baseTag) : keysOf(s, tags.slice().sort((a, b) => keysOf(s, b).size - keysOf(s, a).size)[0]);
+    const overlaps = tags.filter((t) => keysOf(s, t).size > 0).map((t) => {
+      const k = keysOf(s, t);
+      const both = [...k].filter((x) => baseKeys.has(x)).length;
+      return baseKeys.size ? both / baseKeys.size : 0;
+    });
+    const low = overlaps.filter((o) => o < 0.5).length;
+    const evidence0 = [];
+    const confidence = tags.length >= 2 && !low ? "high" : tags.length >= 2 && low < overlaps.length / 2 ? "medium" : "low";
+    if (tags.length === 1) evidence0.push(`one language only; accepted because the folder is named ${basename(s.dir)}`);
+    const evidence = [...evidence0, `${tags.length} language(s) named by ${s.layout === "folders" ? "folder" : "file"}: ${tags.join(", ")}`];
+    if (s.parts.length > 1) evidence.push(`sibling folders with the same layout and different languages: ${s.parts.map((p) => p.name).join(", ")}`);
+    if (low) evidence.push(`${low} language(s) share less than half of the base keys`);
+    catalogs.push({ dir: relative3(root, s.dir) || ".", parts: s.parts.map((p) => p.name ?? "."), layout: s.layout, languages: tags, namespaces: namespaces.map((n) => n || "(file)"), keys: baseKeys.size, confidence, evidence, analysed: s === main2 });
+  }
+  if (sets.length > 1) limitations.push(`${sets.length} catalog sets found; only the largest (${catalogs[0].dir}) is analysed`);
+  if (main2 && baseTag) {
+    const baseFiles = filesOf(main2, baseTag);
+    const trees = new Map([...baseFiles].map(([ns, f]) => [ns, readJson(f) ?? {}]));
+    const values = [...trees.values()].flatMap((t) => [...flattenTree(t).values()]);
+    const dbl = values.filter((v) => /\{\{\s*\w+/.test(v)).length;
+    const sgl = values.filter((v) => /(^|[^{])\{\w+\}(?!\})/.test(v)).length;
+    icu = values.filter((v) => ICU_ANY.test(v)).length;
+    style = dbl > sgl ? "double" : "single";
+    styleConfidence = dbl + sgl === 0 ? "low" : Math.min(dbl, sgl) === 0 ? "high" : "medium";
+    const vopts = { interpolation: style };
+    const regBy = new Map((reg?.reg.locales ?? []).map((l) => [languageTag(l.tag) ?? l.tag, l]));
+    const rel = (f) => relative3(root, f);
+    for (const [ns, t] of trees) {
+      for (const [k, v] of flattenTree(t)) {
+        if (/_other$/.test(k)) suffixPlurals++;
+        if (ICU.test(v)) icuPlurals++;
+        else if (!/_(?:zero|one|two|few|many|other)$/.test(k) && /\{\{?\s*(n|count|num|number|total|qty|quantity|amount)\s*\}?\}/i.test(v) && pluralCategories(baseTag).includes("one")) {
+          candidates++;
+          if (candidates <= 10) findings.push({ kind: "plural-candidate", locale: baseTag, file: rel(baseFiles.get(ns)), key: k, message: `"${v.slice(0, 80)}" counts something without plural forms: 1 and 2 may need different words`, severity: "info", confidence: "low" });
+        }
+      }
+    }
+    for (const tag of langs(main2)) {
+      const files = filesOf(main2, tag);
+      const part = main2.parts.find((p) => p.languages.has(tag)).name;
+      const r = regBy.get(tag);
+      let total = 0;
+      let missing = 0;
+      let problems = 0;
+      let broken = 0;
+      let same = 0;
+      let longer = 0;
+      for (const [ns, baseTree] of trees) {
+        const file = files.get(ns);
+        const tgt = file ? readJson(file) : void 0;
+        const label = ns || "*";
+        const a0 = analyzeNamespace(tag, label, baseTree, tgt ?? {}, vopts);
+        const fix = (m) => ns ? m : m.replace(`${tag}/*:`, `${tag}:`);
+        const a = { ...a0, errors: a0.errors.map(fix), missing: a0.missing.map(fix) };
+        total += a.total;
+        missing += a.missingKeys;
+        const where = file ? rel(file) : `${rel(main2.dir)}${ns ? ` (${ns})` : ""}`;
+        if (tag !== baseTag) {
+          for (const m of [...a.errors, ...a.missing]) {
+            const kind = kindOf(m);
+            if (kind !== "missing") problems++;
+            errors.push(m);
+            if (findings.filter((f) => f.locale === tag && f.kind === kind).length < 20) findings.push({ kind, locale: tag, file: where, key: keyIn(m), message: m, severity: "error", confidence: "high" });
+          }
+          if (!file) continue;
+        }
+        const tv = flattenTree(tgt ?? {});
+        const bv = flattenTree(baseTree);
+        for (const [k, v] of tv) {
+          for (const [re, why] of BROKEN) {
+            if (!re.test(v)) continue;
+            broken++;
+            errors.push(`${ns ? `${tag}/${ns}` : tag}: broken text in ${k} (${why})`);
+            if (findings.filter((f) => f.locale === tag && f.kind === "broken-text").length < 20) findings.push({ kind: "broken-text", locale: tag, file: where, key: k, message: why, severity: "error", confidence: why.startsWith("looks like") ? "medium" : "high" });
+            break;
+          }
+          if (/\?{3,}/.test(v) && !/\?{3,}/.test(bv.get(k) ?? "") && tag !== baseTag) {
+            broken++;
+            errors.push(`${ns ? `${tag}/${ns}` : tag}: broken text in ${k} (question marks where characters were lost)`);
+            findings.push({ kind: "broken-text", locale: tag, file: where, key: k, message: "question marks where characters were lost in an encoding step", severity: "error", confidence: "medium" });
+          }
+          if (tag === baseTag) continue;
+          const b = bv.get(k);
+          if (b === void 0) continue;
+          if (v === b && /\p{L}{3,}/u.test(b) && width(b) > 3) same++;
+          const [wb, wt] = [width(b), width(v)];
+          if (wb > 0 && wt > wb * LONG.ratio && wt - wb >= LONG.minExtra) {
+            longer++;
+            if (findings.filter((f) => f.locale === tag && f.kind === "long-text").length < 10) findings.push({ kind: "long-text", locale: tag, file: where, key: k, message: `${wt} columns against ${wb} in ${baseTag} (${Math.round(wt / wb * 100)}%): check that it fits`, severity: "warning", confidence: "low" });
+          }
+          if (ICU.test(b) && !ICU.test(v)) {
+            problems++;
+            errors.push(`${ns ? `${tag}/${ns}` : tag}: ${k} has no plural forms although ${baseTag} has them`);
+            findings.push({ kind: "plural", locale: tag, file: where, key: k, message: `the ${baseTag} text chooses words by number; this translation does not`, severity: "error", confidence: "high" });
+          } else if (ICU.test(v)) {
+            const has = new Set([...v.matchAll(/(?:^|[\s,}])(zero|one|two|few|many|other|=\d+)\s*\{/g)].map((m) => m[1]));
+            const need = pluralCategories(tag).filter((c) => c !== "other" && !has.has(c));
+            if (need.length && findings.filter((f) => f.locale === tag && f.kind === "plural").length < 20) findings.push({ kind: "plural", locale: tag, file: where, key: k, message: `plural forms ${need.join(", ")} of ${tag} fall back to "other"`, severity: "warning", confidence: "medium" });
+          }
+        }
+      }
+      const translated = total - missing;
+      coverage.push({
+        tag,
+        part,
+        direction: directionOf(tag),
+        status: r?.status ?? "unknown",
+        shipped: r ? r.tier !== "remote" && r.status === "active" : true,
+        reviewStatus: r?.reviewStatus ?? "unknown",
+        files: files.size,
+        keys: total,
+        translated,
+        missing,
+        completion: total ? Math.round(translated / total * 1e3) / 10 : null,
+        problems,
+        broken,
+        sameAsBase: same,
+        longer,
+        criticalMissing: null
+      });
+    }
+    if (!reg) limitations.push("no registry next to the catalogs: every detected language is treated as shipped; status and review are unknown");
+    else limitations.push(`shipped languages and review status from ${reg.file}`);
+  } else if (main2) limitations.push("no base language could be chosen: nothing compared");
+  const rtlLangs = coverage.filter((c) => c.direction === "rtl").map((c) => c.tag);
+  const skipDirs = [...sets.map((s) => relative3(root, s.dir)), ...w.dirs.map((d) => relative3(root, d))];
+  const baseKeysForAudit = main2 && baseTag ? [...keysOf(main2, baseTag)].map((k) => ({ ns: k.slice(0, k.indexOf(":")), key: k.slice(k.indexOf(":") + 1) })) : [];
+  const audited = auditSources({ root, audit: { dirs: sourceDirs.length ? sourceDirs : ["."], functions: ["t", "$t", "i18n.t", "i18next.t", "translate"] }, skip: skipDirs, keySource: baseTag ?? "en", rtl: true, keys: baseKeysForAudit });
+  const physical = audited.findings.filter((f) => f.kind === "rtl-css");
+  const translates = (text) => /(?:^|[^\w.$])(?:\$t|i18n\.t|i18next\.t|translate)\(\s*['"`]/.test(text) || /(?:^|[^\w.$])t\(\s*['"`]/.test(text) && !/(?:\b(?:const|let|var)\s+t\s*=|\bfunction\s+t\s*[(<])/.test(text);
+  const ui = new Set(code.filter((c) => /\.[jt]sx$/.test(c.rel) || translates(c.text)).map((c) => c.rel));
+  const dataText = audited.findings.filter((f) => f.kind === "hardcoded" && !ui.has(f.file));
+  const kept = audited.findings.filter((f) => (f.kind !== "rtl-css" || rtlLangs.length) && !(f.kind === "hardcoded" && !ui.has(f.file)));
+  const dataFiles = [...dataText.reduce((m, f) => m.set(f.file, (m.get(f.file) ?? 0) + 1), /* @__PURE__ */ new Map())].sort((x, y) => y[1] - x[1]);
+  if (dataText.length) limitations.push(`${dataText.length} ${baseTag ?? ""} text(s) in ${dataFiles.length} file(s) that neither render JSX nor call t() are counted as data, not as hard-coded UI text`);
+  const dynamic = audited.findings.filter((f) => f.kind === "dynamic-key").length;
+  const dirEvidence = [];
+  const dirRe = /\bdir\s*=\s*\{|\bdir\s*=\s*["'](?:rtl|auto)["']|document\.(?:documentElement\.)?dir\b|\.setAttribute\(\s*['"]dir['"]|I18nManager\.(?:forceRTL|allowRTL|isRTL)|\bdirectionOf\(|\bgetDirection\(|writingDirection|i18n\.dir\(/;
+  for (const c of code) if (dirRe.test(c.text) && dirEvidence.length < 5) dirEvidence.push(c.rel);
+  if (!baseTag) limitations.push("unused keys were not looked for: no base catalog");
+  if (baseTag && baseTag !== "ko" && baseTag !== "ja" && !baseTag.startsWith("zh")) limitations.push(`hard-coded text: only JSX text and user-visible attributes are found in a ${baseTag} app (${baseTag} string literals look like code)`);
+  const otherResources = w.native.map((p) => relative3(root, p));
+  if (otherResources.length) limitations.push(`native resources found (${otherResources.length}) are listed, not analysed`);
+  const shippedTags = new Set(coverage.filter((c) => c.shipped).map((c) => c.tag));
+  const gating = errors.filter((e) => [...shippedTags].some((t) => e.startsWith(`${t}/`) || e.startsWith(`${t}:`)));
+  const status = !main2 || !baseTag ? "unknown" : gating.length ? "fail" : "pass";
+  const body = {
+    schemaVersion: SCAN_REPORT_SCHEMA_VERSION,
+    kind: "universal-i18n.scan",
+    producer: { toolId: "universal-i18n", version: (() => {
+      try {
+        return toolVersion();
+      } catch {
+        return "unknown";
+      }
+    })() },
+    mode: "zero-config",
+    readOnly: true,
+    targetCommit: gitCommit(root),
+    status,
+    errors: gating,
+    catalogs,
+    baseLanguage: base2,
+    interpolation: { style, icu, confidence: styleConfidence },
+    plurals: { style: suffixPlurals && icuPlurals ? "mixed" : suffixPlurals ? "suffix" : icuPlurals ? "icu" : "none", keys: suffixPlurals + icuPlurals, candidates },
+    coverage,
+    findings,
+    audit: { findings: kept, files: audited.files, blocking: kept.filter((f) => f.kind === "hardcoded").length, sources: sourceDirs, unusedConfidence: dynamic ? "low" : "medium", dataText: { count: dataText.length, files: dataFiles.slice(0, 10).map(([file, count]) => ({ file, count })), confidence: "low" } },
+    rtl: { languages: rtlLangs, handlesDirection: dirEvidence.length ? true : rtlLangs.length ? false : null, evidence: dirEvidence, physicalCss: physical.length, confidence: "low" },
+    otherResources,
+    thresholds: { longText: LONG },
+    limitations
+  };
+  if (status === "fail" && errors.length > gating.length) body.limitations.push(`${errors.length - gating.length} problem(s) in languages the registry does not ship are reported in findings but do not fail the scan`);
+  const digest2 = createHash4("sha256").update(JSON.stringify(body)).digest("hex");
+  return { ...body, generatedAt: (opts.now ?? /* @__PURE__ */ new Date()).toISOString(), contentDigest: `sha256:${digest2}` };
+}
+var pct = (c) => c.completion === null ? "n/a (no base keys)" : `${c.completion}%`;
+function formatScan(r) {
+  const out = [];
+  if (!r.catalogs.length) out.push("no translation files found (looked for <lang>.json, <lang>/<ns>.json and <ns>.<lang>.json)");
+  for (const c of r.catalogs) out.push(`catalog ${c.dir} (${c.layout}${c.parts.length > 1 ? `, parts ${c.parts.join(" + ")}` : ""}): ${c.languages.length} languages, ${c.keys} keys \u2014 confidence ${c.confidence}${c.analysed ? "" : " (not analysed)"}`);
+  const b = r.baseLanguage;
+  out.push(`base language: ${b.tag ?? "unknown"} \u2014 confidence ${b.confidence}${b.alternatives.length ? ` (also possible: ${b.alternatives.join(", ")})` : ""}`);
+  for (const e of b.evidence) out.push(`  evidence: ${e}`);
+  out.push(`placeholders: ${r.interpolation.style === "double" ? "{{name}}" : "{name}"} (confidence ${r.interpolation.confidence})${r.interpolation.icu ? `, ICU messages ${r.interpolation.icu}` : ""}; plurals: ${r.plurals.style} (${r.plurals.keys} keys, ${r.plurals.candidates} counted sentences without plural forms)`);
+  if (r.coverage.length) {
+    out.push("", "| Language | Part | Status | Keys | Complete | Missing | Broken / wrong | Same as base | Longer |", "|---|---|---|---|---|---|---|---|---|");
+    for (const c of r.coverage) out.push(`| ${c.tag}${c.direction === "rtl" ? " (rtl)" : ""} | ${c.part ?? "\u2014"} | ${c.status}${c.shipped ? ", shipped" : ""} | ${c.keys} | ${pct(c)} | ${c.missing} | ${c.broken} / ${c.problems} | ${c.sameAsBase} | ${c.longer} |`);
+  }
+  const by = (k) => r.findings.filter((f) => f.kind === k);
+  for (const k of ["broken-text", "placeholder", "plural", "empty", "extra-key", "script", "long-text", "plural-candidate"]) {
+    const l = by(k);
+    if (!l.length) continue;
+    out.push("", `${k} (${l.length} shown):`);
+    for (const f of l.slice(0, 8)) out.push(`  ${f.locale ?? ""} ${f.file ?? ""}${f.key ? ` ${f.key}` : ""}: ${f.message}`);
+  }
+  const a = r.audit;
+  const n = (k) => a.findings.filter((f) => f.kind === k).length;
+  out.push("", `sources (${a.sources.join(", ") || "."}; ${a.files} files): hard-coded text ${n("hardcoded")}, unused keys ${n("unused-key")} (confidence ${a.unusedConfidence}), dynamic keys ${n("dynamic-key")}${a.dataText.count ? `; text in data files ${a.dataText.count} (${a.dataText.files.slice(0, 3).map((f) => f.file).join(", ")}\u2026)` : ""}`);
+  out.push(`right-to-left: ${r.rtl.languages.length ? r.rtl.languages.join(", ") : "no right-to-left language"}; direction handled in code: ${r.rtl.handlesDirection === null ? "not needed yet" : r.rtl.handlesDirection ? `yes (${r.rtl.evidence.join(", ")})` : "no evidence"}; physical CSS directions ${r.rtl.physicalCss}`);
+  if (r.otherResources.length) out.push(`native resources (listed, not analysed): ${r.otherResources.length}`);
+  out.push("", `scan: ${r.status}${r.errors.length ? ` (${r.errors.length} problem(s) in shipped languages)` : ""}`);
+  for (const l of r.limitations) out.push(`note: ${l}`);
+  return out.join("\n");
+}
+
 // packages/node/src/cli.ts
-import { existsSync as existsSync9, mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
-import { dirname as dirname7, join as join8, resolve as resolve2 } from "path";
-var USAGE = "usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | store export --out <dir> | store brief [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
+import { existsSync as existsSync10, mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
+import { dirname as dirname8, join as join9, resolve as resolve2 } from "path";
+var USAGE = "usage: universal-i18n <--version | check [--release] [--json] [--render <bds-report.json>] | pseudo --out <dir> [--rtl] | store export --out <dir> | store brief [--json] | generate | audit [--strict] [--json] [--source ko] [--dir src] | report [--release] [<locale>] | delta --since <git-ref> [--json] [<locale>] | review brief <locale> [--json] | review approve <locale> [--ns <ns>]... [--by <name>] | scan [--json] [--dir <catalogs>] [--source <lang>] [--src <dir>]... | init [--source ko] [--all] [--interpolation single|double]> [--config universal-i18n.config.json]";
 function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
   if (cmd === "--version") {
@@ -1503,8 +1989,19 @@ function main(argv, cwd = process.cwd()) {
     console.log("next: move the app text into the source catalog, then run audit and check");
     return 0;
   }
+  if (cmd === "scan") {
+    const source = opt("source");
+    if (source && !languageTag(source)) return usage(`scan: --source ${source} is not a language tag`);
+    const dir = opt("dir");
+    if (dir && !existsSync10(resolve2(cwd, dir))) return usage(`scan: --dir ${dir} does not exist`);
+    const sources = rest.flatMap((a, i) => a === "--src" && rest[i + 1] ? [rest[i + 1]] : []);
+    const r = scanApp({ root: cwd, catalogs: dir, source, sources });
+    if (rest.includes("--json")) console.log(JSON.stringify(r, null, 2));
+    else console.log(formatScan(r));
+    return r.status === "pass" ? 0 : r.status === "fail" ? 1 : 2;
+  }
   const configPath = opt("config") ?? CONFIG_FILE;
-  if (cmd === "audit" && !opt("config") && !existsSync9(resolve2(cwd, configPath))) {
+  if (cmd === "audit" && !opt("config") && !existsSync10(resolve2(cwd, configPath))) {
     const source = opt("source") ?? "ko";
     if (!languageFacts(source)) {
       console.error(`universal-i18n audit: --source ${source} is not in the 39-language list`);
@@ -1628,8 +2125,8 @@ nothing written: fix the ${r.errors.length} problem(s) above first`);
     const sets = [["en-XA", false], ...rest.includes("--rtl") ? [["ar-XB", true]] : []];
     for (const [tag, rtl] of sets) {
       for (const ns of app.namespaces) {
-        const p = app.config.catalogLayout === "flat" ? join8(dir, `${ns}.${tag}.json`) : join8(dir, tag, `${ns}.json`);
-        mkdirSync4(dirname7(p), { recursive: true });
+        const p = app.config.catalogLayout === "flat" ? join9(dir, `${ns}.${tag}.json`) : join9(dir, tag, `${ns}.json`);
+        mkdirSync4(dirname8(p), { recursive: true });
         writeFileSync4(p, JSON.stringify(pseudoCatalog(app.readNs(source, ns) ?? {}, { rtl }), null, 2) + "\n");
       }
       console.log(`wrote ${out} ${tag} (${app.namespaces.length} namespace(s)${rtl ? ", right-to-left" : ""})`);
@@ -1639,7 +2136,7 @@ nothing written: fix the ${r.errors.length} problem(s) above first`);
   if (cmd === "generate") {
     for (const f of generatedFiles(app)) {
       const p = app.path(f.path);
-      mkdirSync4(dirname7(p), { recursive: true });
+      mkdirSync4(dirname8(p), { recursive: true });
       writeFileSync4(p, f.content);
       console.log(`wrote ${f.path}`);
     }
@@ -1818,5 +2315,9 @@ export {
   checkErrorReport,
   formatLocaleReport,
   formatLocaleDetail,
+  SCAN_REPORT_SCHEMA_VERSION,
+  languageTag,
+  scanApp,
+  formatScan,
   main
 };
